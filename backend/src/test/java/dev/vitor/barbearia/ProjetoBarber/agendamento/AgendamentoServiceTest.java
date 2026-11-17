@@ -6,6 +6,8 @@ import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteModel;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
+import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
+import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoModel;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoService;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +45,15 @@ class AgendamentoServiceTest {
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
+
+    @Mock
+    private AtendimentoHistoricoRepository historicoRepository;
+
+    @Mock
+    private dev.vitor.barbearia.ProjetoBarber.barbeiro.BloqueioAgendaRepository bloqueioAgendaRepository;
+
+    @org.mockito.Spy
+    private AgendamentoMapper agendamentoMapper = new AgendamentoMapper();
 
     @InjectMocks
     private AgendamentoService agendamentoService;
@@ -157,5 +168,249 @@ class AgendamentoServiceTest {
         when(agendamentoRepository.findById(10L)).thenReturn(Optional.of(agendamento));
 
         assertThrows(BusinessRuleException.class, () -> agendamentoService.cancelar(10L));
+    }
+
+    @Test
+    @DisplayName("Deve concluir atendimento e gravar snapshot imutável no histórico com comissão calculada")
+    void deveConcluirAtendimentoEGravarHistorico() {
+        barbeiro.setPercentualComissao(new BigDecimal("40.00"));
+        AgendamentoModel agendamento = AgendamentoModel.builder()
+                .id(20L)
+                .cliente(cliente)
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(LocalDateTime.now().minusMinutes(30))
+                .preco(new BigDecimal("50.00"))
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        when(agendamentoRepository.findById(20L)).thenReturn(Optional.of(agendamento));
+        when(historicoRepository.existsByAgendamentoId(20L)).thenReturn(false);
+        when(historicoRepository.save(any(AtendimentoHistoricoModel.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ConcluirAtendimentoDTO dto = new ConcluirAtendimentoDTO(new BigDecimal("60.00"), FormaPagamento.PIX);
+        AtendimentoHistoricoModel historico = agendamentoService.concluirAtendimento(
+                20L, "carlos@barber.com", false, dto);
+
+        assertEquals(StatusAgendamento.CONCLUIDO, agendamento.getStatus());
+        assertEquals("Carlos", historico.getBarbeiroNome());
+        assertEquals("Corte Degrade", historico.getServicoNome());
+        assertEquals(new BigDecimal("60.00"), historico.getValorPago());
+        assertEquals(FormaPagamento.PIX, historico.getFormaPagamento());
+        assertEquals(new BigDecimal("40.00"), historico.getPercentualComissao());
+        assertEquals(new BigDecimal("24.00"), historico.getValorComissao());
+    }
+
+    @Test
+    @DisplayName("Deve aplicar pausa padrão de 12:00 às 13:00 e impedir agendamento fora do expediente ou na pausa")
+    void deveImpedirAgendamentoForaDoExpedienteOuNaPausa() {
+        // Verifica que o barbeiro recém-instanciado já possui pausa padrão de 12:00 às 13:00
+        assertEquals(java.time.LocalTime.of(12, 0), barbeiro.getHorarioInicioPausa());
+        assertEquals(java.time.LocalTime.of(13, 0), barbeiro.getHorarioFimPausa());
+
+        barbeiro.setHorarioInicioExpediente(java.time.LocalTime.of(9, 0));
+        barbeiro.setHorarioFimExpediente(java.time.LocalTime.of(18, 0));
+
+        when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
+        when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
+        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
+
+        // 1. Tentativa antes do início do expediente (08:00 quando abre às 09:00)
+        LocalDateTime antesExpediente = LocalDateTime.now().plusDays(1).withHour(8).withMinute(0);
+        AgendamentoDTO dtoFora = new AgendamentoDTO(1L, 1L, 1L, antesExpediente);
+        BusinessRuleException exFora = assertThrows(BusinessRuleException.class, () -> agendamentoService.agendar(dtoFora));
+        assertTrue(exFora.getMessage().contains("fora do expediente"));
+
+        // 2. Tentativa colidindo com a pausa padrão de almoço (12:00 às 12:40 quando pausa padrão é 12:00–13:00)
+        LocalDateTime durantePausaPadrao = LocalDateTime.now().plusDays(1).withHour(12).withMinute(0);
+        AgendamentoDTO dtoPausa = new AgendamentoDTO(1L, 1L, 1L, durantePausaPadrao);
+        BusinessRuleException exPausa = assertThrows(BusinessRuleException.class, () -> agendamentoService.agendar(dtoPausa));
+        assertTrue(exPausa.getMessage().contains("pausa/almoço"));
+
+        // 3. Gestor altera a pausa do barbeiro para 13:00 às 14:00 -> o horário de 12:00 passa a ser permitido e 13:00 bloqueado
+        barbeiro.setHorarioInicioPausa(java.time.LocalTime.of(13, 0));
+        barbeiro.setHorarioFimPausa(java.time.LocalTime.of(14, 0));
+
+        LocalDateTime duranteNovaPausa = LocalDateTime.now().plusDays(1).withHour(13).withMinute(0);
+        AgendamentoDTO dtoNovaPausa = new AgendamentoDTO(1L, 1L, 1L, duranteNovaPausa);
+        BusinessRuleException exNovaPausa = assertThrows(BusinessRuleException.class, () -> agendamentoService.agendar(dtoNovaPausa));
+        assertTrue(exNovaPausa.getMessage().contains("13:00 às 14:00"));
+
+        verify(agendamentoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve excluir slots do intervalo de pausa ao calcular horários disponíveis do barbeiro")
+    void deveExcluirIntervaloDePausaNosHorariosDisponiveis() {
+        barbeiro.setHorarioInicioExpediente(java.time.LocalTime.of(9, 0));
+        barbeiro.setHorarioFimExpediente(java.time.LocalTime.of(14, 0));
+        barbeiro.setHorarioInicioPausa(java.time.LocalTime.of(12, 0));
+        barbeiro.setHorarioFimPausa(java.time.LocalTime.of(13, 0));
+
+        ServicoModel servico30Min = ServicoModel.builder()
+                .id(2L).nome("Corte Rápido").duracaoMinutos(30).preco(new BigDecimal("35.00")).ativo(true).build();
+
+        when(servicoService.buscarPorId(2L)).thenReturn(Optional.of(servico30Min));
+        when(barbeiroService.buscarPorId(1L)).thenReturn(Optional.of(barbeiro));
+        when(agendamentoRepository.findByBarbeiroIdAndDataHoraBetweenAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
+                .thenReturn(java.util.List.of());
+
+        java.util.List<java.time.LocalTime> slots = agendamentoService.calcularHorariosDisponiveis(
+                1L, 2L, java.time.LocalDate.now().plusDays(2));
+
+        assertTrue(slots.contains(java.time.LocalTime.of(9, 0)));
+        assertTrue(slots.contains(java.time.LocalTime.of(11, 30)));
+        assertFalse(slots.contains(java.time.LocalTime.of(12, 0)), "Slot 12:00 deve estar bloqueado pela pausa");
+        assertFalse(slots.contains(java.time.LocalTime.of(12, 30)), "Slot 12:30 deve estar bloqueado pela pausa");
+        assertTrue(slots.contains(java.time.LocalTime.of(13, 0)));
+        assertTrue(slots.contains(java.time.LocalTime.of(13, 30)));
+    }
+
+    @Test
+    @DisplayName("Deve registrar ausência (NAO_COMPARECEU / No-Show) sem gerar histórico financeiro")
+    void deveRegistrarNaoCompareceuSemGerarHistoricoFinanceiro() {
+        AgendamentoModel agendamento = AgendamentoModel.builder()
+                .id(30L)
+                .cliente(cliente)
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(LocalDateTime.now().minusMinutes(15))
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        when(agendamentoRepository.findById(30L)).thenReturn(Optional.of(agendamento));
+        when(agendamentoRepository.save(any(AgendamentoModel.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AgendamentoModel resultado = agendamentoService.marcarNaoCompareceu(
+                30L, "carlos@barber.com", false, "Cliente não apareceu após 20min de tolerância");
+
+        assertEquals(StatusAgendamento.NAO_COMPARECEU, resultado.getStatus());
+        assertTrue(resultado.getNotaAlteracao().contains("No-Show registrado pelo Barbeiro"));
+        verify(historicoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve agendar múltiplos serviços (carrinho) somando duração total e preço automaticamente")
+    void deveAgendarMultiplosServicosSomandoDuracaoEPreco() {
+        ServicoModel servicoBarba = ServicoModel.builder()
+                .id(2L).nome("Barba Terapia").duracaoMinutos(30).preco(new BigDecimal("35.00")).ativo(true).build();
+
+        AgendamentoDTO dto = new AgendamentoDTO(
+                1L, 1L, 1L, java.util.List.of(1L, 2L), horarioFuturo, null, null);
+
+        when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
+        when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
+        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
+        when(servicoService.buscarPorId(2L)).thenReturn(Optional.of(servicoBarba));
+        when(agendamentoRepository.existsByClienteIdAndBarbeiroIdAndDiaLimit(eq(1L), eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
+        when(agendamentoRepository.existsConflitoHorarioBarbeiro(eq(1L), eq(horarioFuturo), eq(horarioFuturo.plusMinutes(70)), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
+        when(agendamentoRepository.save(any(AgendamentoModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AgendamentoModel resultado = agendamentoService.agendar(dto);
+
+        assertNotNull(resultado);
+        assertEquals(new BigDecimal("80.00"), resultado.getPreco());
+        assertEquals(70, resultado.getDuracaoTotalMinutos());
+        assertEquals("Corte Degrade + Barba Terapia", resultado.getDescricaoServicos());
+        assertEquals(horarioFuturo.plusMinutes(70), resultado.getDataHoraFim());
+    }
+
+    @Test
+    @DisplayName("Deve bloquear agendamento e ocultar slots quando houver bloqueio pontual de agenda/folga do barbeiro")
+    void deveRespeitarBloqueioPontualDeAgenda() {
+        AgendamentoDTO dto = new AgendamentoDTO(1L, 1L, 1L, horarioFuturo);
+
+        when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
+        when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
+        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
+        when(bloqueioAgendaRepository.existsConflitoBloqueio(eq(1L), eq(horarioFuturo), eq(horarioFuturo.plusMinutes(40)))).thenReturn(true);
+
+        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> agendamentoService.agendar(dto));
+        assertTrue(ex.getMessage().contains("bloqueio de agenda/folga"));
+
+        // Verifica também que calcularHorariosDisponiveis oculta o intervalo bloqueado (ex: 15:00 às 16:00)
+        java.time.LocalDate dataFutura = java.time.LocalDate.now().plusDays(2);
+        dev.vitor.barbearia.ProjetoBarber.barbeiro.BloqueioAgendaModel bloqueio =
+                dev.vitor.barbearia.ProjetoBarber.barbeiro.BloqueioAgendaModel.builder()
+                        .id(1L)
+                        .barbeiro(barbeiro)
+                        .dataHoraInicio(dataFutura.atTime(15, 0))
+                        .dataHoraFim(dataFutura.atTime(16, 0))
+                        .motivo("Consulta médica")
+                        .build();
+
+        when(barbeiroService.buscarPorId(1L)).thenReturn(Optional.of(barbeiro));
+        when(agendamentoRepository.findByBarbeiroIdAndDataHoraBetweenAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
+                .thenReturn(java.util.List.of());
+        when(bloqueioAgendaRepository.findByBarbeiroIdNoPeriodo(eq(1L), any(), any()))
+                .thenReturn(java.util.List.of(bloqueio));
+
+        java.util.List<java.time.LocalTime> slots = agendamentoService.calcularHorariosDisponiveis(
+                1L, java.util.List.of(1L), dataFutura);
+
+        assertFalse(slots.contains(java.time.LocalTime.of(15, 0)), "Slot 15:00 deve estar oculto pelo bloqueio");
+        assertFalse(slots.contains(java.time.LocalTime.of(15, 30)), "Slot 15:30 deve estar oculto pelo bloqueio");
+        assertTrue(slots.contains(java.time.LocalTime.of(16, 0)), "Slot 16:00 após o bloqueio deve estar livre");
+    }
+
+    @Test
+    @DisplayName("Fase 4 [NEW-UX-01]: Deve enriquecer página de agendamentos em lote com selo de fidelidade e contagem de faltas sem N+1")
+    void deveEnriquecerPaginaComIndicadoresEmLoteSemNPlusOne() {
+        AgendamentoModel agendamentoCadastrado = AgendamentoModel.builder()
+                .id(101L)
+                .cliente(cliente)
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(horarioFuturo)
+                .dataHoraFim(horarioFuturo.plusMinutes(40))
+                .preco(new BigDecimal("45.00"))
+                .duracaoTotalMinutos(40)
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        AgendamentoModel agendamentoAvulso = AgendamentoModel.builder()
+                .id(102L)
+                .cliente(null)
+                .nomeNaoUsuario("Visitante Balcão")
+                .telefoneNaoUsuario("11900001111")
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(horarioFuturo.plusHours(1))
+                .dataHoraFim(horarioFuturo.plusHours(1).plusMinutes(40))
+                .preco(new BigDecimal("45.00"))
+                .duracaoTotalMinutos(40)
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 10);
+        var page = new org.springframework.data.domain.PageImpl<>(
+                java.util.List.of(agendamentoCadastrado, agendamentoAvulso), pageable, 2);
+
+        when(agendamentoRepository.findAll(pageable)).thenReturn(page);
+        when(historicoRepository.countConcluidosPorClienteIds(java.util.Set.of(1L)))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{1L, 9L}));
+        when(agendamentoRepository.countPorClienteIdsEStatus(java.util.Set.of(1L), StatusAgendamento.NAO_COMPARECEU))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{1L, 2L}));
+
+        var resultado = agendamentoService.listarTodosDTO(pageable);
+
+        assertEquals(2, resultado.getContent().size());
+
+        AgendamentoResponseDTO dtoCadastrado = resultado.getContent().get(0);
+        assertEquals(9L, dtoCadastrado.clienteTotalConcluidos());
+        assertEquals(2L, dtoCadastrado.clienteFaltasCount());
+        assertTrue(dtoCadastrado.clienteElegivelDescontoFidelidade(),
+                "Cliente com 9 cortes concluídos (próximo ao 10º) deve ser elegível ao destaque de fidelidade");
+
+        AgendamentoResponseDTO dtoAvulso = resultado.getContent().get(1);
+        assertTrue(dtoAvulso.isNaoUsuario());
+        assertEquals(0L, dtoAvulso.clienteTotalConcluidos());
+        assertEquals(0L, dtoAvulso.clienteFaltasCount());
+        assertFalse(dtoAvulso.clienteElegivelDescontoFidelidade());
+
+        verify(historicoRepository, times(1)).countConcluidosPorClienteIds(java.util.Set.of(1L));
+        verify(agendamentoRepository, times(1)).countPorClienteIdsEStatus(java.util.Set.of(1L), StatusAgendamento.NAO_COMPARECEU);
     }
 }
