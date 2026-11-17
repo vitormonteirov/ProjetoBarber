@@ -66,7 +66,7 @@ public class SecurityConfigurations {
                     req.requestMatchers(HttpMethod.GET, "/api/agendamentos/disponibilidade").permitAll();
 
                     // Mutação de catálogo de Serviços e Barbeiros exclusiva do Gestor
-                    req.requestMatchers(HttpMethod.POST, "/api/servicos/**", "/api/barbeiros/**").hasRole("GESTOR");
+                    req.requestMatchers(HttpMethod.POST, "/api/servicos/**").hasRole("GESTOR");
                     req.requestMatchers(HttpMethod.PUT, "/api/servicos/**", "/api/barbeiros/**").hasRole("GESTOR");
                     req.requestMatchers(HttpMethod.DELETE, "/api/servicos/**", "/api/barbeiros/**").hasRole("GESTOR");
 
