@@ -294,4 +294,65 @@ class SecurityHardeningIntegrationTest {
         UsuarioModel atualizado = usuarioRepository.findByEmail(email).orElseThrow();
         assertTrue(passwordEncoder.matches("NovaSenhaForte123", atualizado.getSenha()));
     }
+
+    @Test
+    @DisplayName("Fase 4 [NEW-CODE-01]: UsuarioModel.toString() não deve expor o hash da senha")
+    void usuarioModelToStringNaoDeveExporSenha() {
+        String hashSimulado = "$2a$10$SegredoSuperSensivelNaoPodeVazarNoLog1234567890";
+        UsuarioModel usuario = UsuarioModel.builder()
+                .id(99L)
+                .nome("Teste Seguranca")
+                .email("tostring.sec@barber.com")
+                .senha(hashSimulado)
+                .role(Role.ROLE_CLIENTE)
+                .ativo(true)
+                .build();
+
+        String representacao = usuario.toString();
+        assertFalse(representacao.contains(hashSimulado),
+                "UsuarioModel.toString() não pode vazar o hash da senha!");
+    }
+
+    @Test
+    @DisplayName("Fase 4 [NEW-DB-01]: findById com EntityGraph carrega relacionamentos lazy para mapeamento fora de transação")
+    void findByIdComEntityGraphDeveEvitarLazyInitializationExceptionForaDeTransacao(
+            @Autowired dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoMapper agendamentoMapper,
+            @Autowired dev.vitor.barbearia.ProjetoBarber.servico.ServicoRepository servicoRepository) {
+        ClienteModel cliente = clienteRepository.save(ClienteModel.builder()
+                .nome("Cliente EntityGraph")
+                .email("cliente.eg@barber.com")
+                .telefone("11944443333")
+                .ativo(true)
+                .build());
+
+        BarbeiroModel barbeiro = barbeiroService.criar(
+                new BarbeiroDTO("Barbeiro EntityGraph", "barbeiro.eg@barber.com", "11955556666"));
+
+        var servico = servicoRepository.save(dev.vitor.barbearia.ProjetoBarber.servico.ServicoModel.builder()
+                .nome("Corte EntityGraph")
+                .descricao("Teste EntityGraph")
+                .preco(new java.math.BigDecimal("50.00"))
+                .duracaoMinutos(30)
+                .ativo(true)
+                .build());
+
+        AgendamentoModel salvo = agendamentoRepository.save(AgendamentoModel.builder()
+                .cliente(cliente)
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(LocalDateTime.now().plusDays(4).withHour(11).withMinute(0))
+                .dataHoraFim(LocalDateTime.now().plusDays(4).withHour(11).withMinute(30))
+                .preco(new java.math.BigDecimal("50.00"))
+                .duracaoTotalMinutos(30)
+                .status(StatusAgendamento.AGENDADO)
+                .build());
+
+        // Busca fora de qualquer @Transactional no teste: se o @EntityGraph não carregar os relacionamentos,
+        // acessar cliente/barbeiro/servico no mapper lançaria LazyInitializationException
+        AgendamentoModel recarregado = agendamentoRepository.findById(salvo.getId()).orElseThrow();
+        var dto = assertDoesNotThrow(() -> agendamentoMapper.toResponseDTO(recarregado));
+        assertEquals("Cliente EntityGraph", dto.clienteNome());
+        assertEquals("Barbeiro EntityGraph", dto.barbeiroNome());
+        assertEquals("Corte EntityGraph", dto.servicoNome());
+    }
 }

@@ -52,6 +52,9 @@ class AgendamentoServiceTest {
     @Mock
     private dev.vitor.barbearia.ProjetoBarber.barbeiro.BloqueioAgendaRepository bloqueioAgendaRepository;
 
+    @org.mockito.Spy
+    private AgendamentoMapper agendamentoMapper = new AgendamentoMapper();
+
     @InjectMocks
     private AgendamentoService agendamentoService;
 
@@ -350,5 +353,64 @@ class AgendamentoServiceTest {
         assertFalse(slots.contains(java.time.LocalTime.of(15, 0)), "Slot 15:00 deve estar oculto pelo bloqueio");
         assertFalse(slots.contains(java.time.LocalTime.of(15, 30)), "Slot 15:30 deve estar oculto pelo bloqueio");
         assertTrue(slots.contains(java.time.LocalTime.of(16, 0)), "Slot 16:00 após o bloqueio deve estar livre");
+    }
+
+    @Test
+    @DisplayName("Fase 4 [NEW-UX-01]: Deve enriquecer página de agendamentos em lote com selo de fidelidade e contagem de faltas sem N+1")
+    void deveEnriquecerPaginaComIndicadoresEmLoteSemNPlusOne() {
+        AgendamentoModel agendamentoCadastrado = AgendamentoModel.builder()
+                .id(101L)
+                .cliente(cliente)
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(horarioFuturo)
+                .dataHoraFim(horarioFuturo.plusMinutes(40))
+                .preco(new BigDecimal("45.00"))
+                .duracaoTotalMinutos(40)
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        AgendamentoModel agendamentoAvulso = AgendamentoModel.builder()
+                .id(102L)
+                .cliente(null)
+                .nomeNaoUsuario("Visitante Balcão")
+                .telefoneNaoUsuario("11900001111")
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(horarioFuturo.plusHours(1))
+                .dataHoraFim(horarioFuturo.plusHours(1).plusMinutes(40))
+                .preco(new BigDecimal("45.00"))
+                .duracaoTotalMinutos(40)
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 10);
+        var page = new org.springframework.data.domain.PageImpl<>(
+                java.util.List.of(agendamentoCadastrado, agendamentoAvulso), pageable, 2);
+
+        when(agendamentoRepository.findAll(pageable)).thenReturn(page);
+        when(historicoRepository.countConcluidosPorClienteIds(java.util.Set.of(1L)))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{1L, 9L}));
+        when(agendamentoRepository.countPorClienteIdsEStatus(java.util.Set.of(1L), StatusAgendamento.NAO_COMPARECEU))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{1L, 2L}));
+
+        var resultado = agendamentoService.listarTodosDTO(pageable);
+
+        assertEquals(2, resultado.getContent().size());
+
+        AgendamentoResponseDTO dtoCadastrado = resultado.getContent().get(0);
+        assertEquals(9L, dtoCadastrado.clienteTotalConcluidos());
+        assertEquals(2L, dtoCadastrado.clienteFaltasCount());
+        assertTrue(dtoCadastrado.clienteElegivelDescontoFidelidade(),
+                "Cliente com 9 cortes concluídos (próximo ao 10º) deve ser elegível ao destaque de fidelidade");
+
+        AgendamentoResponseDTO dtoAvulso = resultado.getContent().get(1);
+        assertTrue(dtoAvulso.isNaoUsuario());
+        assertEquals(0L, dtoAvulso.clienteTotalConcluidos());
+        assertEquals(0L, dtoAvulso.clienteFaltasCount());
+        assertFalse(dtoAvulso.clienteElegivelDescontoFidelidade());
+
+        verify(historicoRepository, times(1)).countConcluidosPorClienteIds(java.util.Set.of(1L));
+        verify(agendamentoRepository, times(1)).countPorClienteIdsEStatus(java.util.Set.of(1L), StatusAgendamento.NAO_COMPARECEU);
     }
 }
