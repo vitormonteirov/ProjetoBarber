@@ -30,10 +30,10 @@ public class AgendamentoController {
     public ResponseEntity<Page<AgendamentoResponseDTO>> listar(
             @RequestParam(required = false) StatusAgendamento status,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<AgendamentoModel> agendamentos = status != null
-                ? agendamentoService.listarPorStatus(status, pageable)
-                : agendamentoService.listarTodos(pageable);
-        return ResponseEntity.ok(agendamentos.map(agendamentoMapper::toResponseDTO));
+        Page<AgendamentoResponseDTO> agendamentos = status != null
+                ? agendamentoService.listarPorStatusDTO(status, pageable)
+                : agendamentoService.listarTodosDTO(pageable);
+        return ResponseEntity.ok(agendamentos);
     }
 
     @GetMapping("/meus-agendamentos")
@@ -41,8 +41,7 @@ public class AgendamentoController {
     public ResponseEntity<Page<AgendamentoResponseDTO>> meusAgendamentos(
             @AuthenticationPrincipal UserDetails userDetails,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<AgendamentoModel> agendamentos = agendamentoService.listarPorClienteEmail(userDetails.getUsername(), pageable);
-        return ResponseEntity.ok(agendamentos.map(agendamentoMapper::toResponseDTO));
+        return ResponseEntity.ok(agendamentoService.listarPorClienteEmailDTO(userDetails.getUsername(), pageable));
     }
 
     @GetMapping("/disponibilidade")

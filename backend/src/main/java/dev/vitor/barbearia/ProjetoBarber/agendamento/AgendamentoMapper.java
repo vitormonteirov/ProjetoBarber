@@ -1,6 +1,9 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
+
+import java.util.Map;
 
 @Component
 public class AgendamentoMapper {
@@ -8,6 +11,10 @@ public class AgendamentoMapper {
     public static final int META_SELOS_FIDELIDADE = 10;
 
     public AgendamentoResponseDTO toResponseDTO(AgendamentoModel model) {
+        return toResponseDTO(model, 0L, 0L);
+    }
+
+    public AgendamentoResponseDTO toResponseDTO(AgendamentoModel model, long totalConcluidos, long faltasCount) {
         if (model == null) return null;
         boolean isNaoUsuario = model.getCliente() == null;
         String clienteNomeExibicao = isNaoUsuario
@@ -25,6 +32,11 @@ public class AgendamentoMapper {
         Integer duracaoTotal = model.getDuracaoTotalMinutos() != null
                 ? model.getDuracaoTotalMinutos()
                 : (model.getServico() != null ? model.getServico().getDuracaoMinutos() : 30);
+
+        boolean elegivelFidelidade = !isNaoUsuario
+                && totalConcluidos > 0
+                && (totalConcluidos % META_SELOS_FIDELIDADE == (META_SELOS_FIDELIDADE - 1)
+                    || totalConcluidos % META_SELOS_FIDELIDADE == 0);
 
         return new AgendamentoResponseDTO(
             model.getId(),
@@ -44,10 +56,24 @@ public class AgendamentoMapper {
             isNaoUsuario,
             model.getNomeNaoUsuario(),
             model.getTelefoneNaoUsuario(),
-            0L,
-            0L,
-            false
+            isNaoUsuario ? 0L : totalConcluidos,
+            isNaoUsuario ? 0L : faltasCount,
+            elegivelFidelidade
         );
     }
-}
 
+    public Page<AgendamentoResponseDTO> toResponseDTOPage(
+            Page<AgendamentoModel> page,
+            Map<Long, Long> concluidosPorCliente,
+            Map<Long, Long> faltasPorCliente) {
+        return page.map(model -> {
+            Long clienteId = model.getCliente() != null ? model.getCliente().getId() : null;
+            if (clienteId == null) {
+                return toResponseDTO(model, 0L, 0L);
+            }
+            long concluidos = concluidosPorCliente != null ? concluidosPorCliente.getOrDefault(clienteId, 0L) : 0L;
+            long faltas = faltasPorCliente != null ? faltasPorCliente.getOrDefault(clienteId, 0L) : 0L;
+            return toResponseDTO(model, concluidos, faltas);
+        });
+    }
+}

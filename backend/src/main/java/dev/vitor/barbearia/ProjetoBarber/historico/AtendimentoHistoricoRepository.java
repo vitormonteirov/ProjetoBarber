@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -21,6 +22,15 @@ public interface AtendimentoHistoricoRepository extends JpaRepository<Atendiment
     boolean existsByAgendamentoId(Long agendamentoId);
 
     long countByClienteId(Long clienteId);
+
+    /** [clienteId, totalConcluidos] */
+    @Query("""
+            SELECT h.clienteId, COUNT(h)
+            FROM AtendimentoHistoricoModel h
+            WHERE h.clienteId IN :clienteIds
+            GROUP BY h.clienteId
+            """)
+    List<Object[]> countConcluidosPorClienteIds(@Param("clienteIds") Collection<Long> clienteIds);
 
     @Query("""
             SELECT h FROM AtendimentoHistoricoModel h

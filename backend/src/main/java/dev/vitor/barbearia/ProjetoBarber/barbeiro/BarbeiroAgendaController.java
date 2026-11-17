@@ -32,8 +32,7 @@ public class BarbeiroAgendaController {
     public ResponseEntity<Page<AgendamentoResponseDTO>> minhaAgenda(
             @AuthenticationPrincipal UserDetails userDetails,
             @PageableDefault(size = 20) Pageable pageable) {
-        Page<AgendamentoModel> agendamentos = agendamentoService.listarPorBarbeiroEmail(userDetails.getUsername(), pageable);
-        return ResponseEntity.ok(agendamentos.map(agendamentoMapper::toResponseDTO));
+        return ResponseEntity.ok(agendamentoService.listarPorBarbeiroEmailDTO(userDetails.getUsername(), pageable));
     }
 
     @PatchMapping("/agendamentos/{id}/alterar-horario")

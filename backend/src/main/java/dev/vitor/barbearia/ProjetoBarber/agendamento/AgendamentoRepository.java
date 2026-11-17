@@ -10,10 +10,17 @@ import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, Long> {
+
+    @Override
+    @NonNull
+    @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
+    Optional<AgendamentoModel> findById(@NonNull Long id);
 
     @Override
     @NonNull
@@ -65,6 +72,17 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
     long countByStatus(StatusAgendamento status);
 
     long countByClienteIdAndStatus(Long clienteId, StatusAgendamento status);
+
+    /** [clienteId, totalStatus] */
+    @Query("""
+            SELECT a.cliente.id, COUNT(a)
+            FROM AgendamentoModel a
+            WHERE a.cliente.id IN :clienteIds AND a.status = :status
+            GROUP BY a.cliente.id
+            """)
+    List<Object[]> countPorClienteIdsEStatus(
+            @Param("clienteIds") Collection<Long> clienteIds,
+            @Param("status") StatusAgendamento status);
 
     List<AgendamentoModel> findByStatus(StatusAgendamento status);
 

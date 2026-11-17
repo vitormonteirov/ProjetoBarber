@@ -30,8 +30,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -48,6 +51,7 @@ public class AgendamentoService {
     private final ApplicationEventPublisher eventPublisher;
     private final AtendimentoHistoricoRepository historicoRepository;
     private final BloqueioAgendaRepository bloqueioAgendaRepository;
+    private final AgendamentoMapper agendamentoMapper;
 
     @Transactional(readOnly = true)
     public Page<AgendamentoModel> listarTodos(Pageable pageable) {
@@ -67,6 +71,60 @@ public class AgendamentoService {
     @Transactional(readOnly = true)
     public Page<AgendamentoModel> listarPorClienteEmail(String email, Pageable pageable) {
         return agendamentoRepository.findByClienteEmailOrderByDataHoraDesc(email, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AgendamentoResponseDTO> listarTodosDTO(Pageable pageable) {
+        return enriquecerPaginaComIndicadores(agendamentoRepository.findAll(pageable));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AgendamentoResponseDTO> listarPorStatusDTO(StatusAgendamento status, Pageable pageable) {
+        return enriquecerPaginaComIndicadores(agendamentoRepository.findByStatusOrderByDataHoraAsc(status, pageable));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AgendamentoResponseDTO> listarPorBarbeiroEmailDTO(String email, Pageable pageable) {
+        return enriquecerPaginaComIndicadores(agendamentoRepository.findByBarbeiroEmailOrderByDataHoraAsc(email, pageable));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AgendamentoResponseDTO> listarPorClienteEmailDTO(String email, Pageable pageable) {
+        return enriquecerPaginaComIndicadores(agendamentoRepository.findByClienteEmailOrderByDataHoraDesc(email, pageable));
+    }
+
+    private Page<AgendamentoResponseDTO> enriquecerPaginaComIndicadores(Page<AgendamentoModel> page) {
+        if (page.isEmpty()) {
+            return page.map(agendamentoMapper::toResponseDTO);
+        }
+
+        Set<Long> clienteIds = page.getContent().stream()
+                .map(AgendamentoModel::getCliente)
+                .filter(Objects::nonNull)
+                .map(ClienteModel::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        if (clienteIds.isEmpty()) {
+            return page.map(agendamentoMapper::toResponseDTO);
+        }
+
+        Map<Long, Long> concluidosPorCliente = toCountMap(historicoRepository.countConcluidosPorClienteIds(clienteIds));
+        Map<Long, Long> faltasPorCliente = toCountMap(agendamentoRepository.countPorClienteIdsEStatus(
+                clienteIds, StatusAgendamento.NAO_COMPARECEU));
+
+        return agendamentoMapper.toResponseDTOPage(page, concluidosPorCliente, faltasPorCliente);
+    }
+
+    private Map<Long, Long> toCountMap(List<Object[]> rows) {
+        Map<Long, Long> map = new HashMap<>();
+        if (rows == null) return map;
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                map.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            }
+        }
+        return map;
     }
 
     @Transactional
