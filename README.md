@@ -53,3 +53,15 @@ ProjetoBarber/
    ```bash
    docker compose up -d --build
    ```
+
+### 4. Backup Automatizado do PostgreSQL (VPS)
+O script [`scripts/backup-postgres.sh`](scripts/backup-postgres.sh) gera dumps comprimidos (`.sql.gz`) via `docker compose exec -T postgres pg_dump` com retenção automática de **14 dias**:
+```bash
+chmod +x scripts/backup-postgres.sh
+# Adicione ao crontab da VPS (ex.: todos os dias às 03:00):
+# 0 3 * * * /opt/ProjetoBarber/scripts/backup-postgres.sh >> /var/log/barber-backup.log 2>&1
+```
+
+### 5. Integração Contínua (CI)
+Todos os pushes e pull requests nas branches principais executam automaticamente a suíte JUnit 5 em **Java 21** via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+

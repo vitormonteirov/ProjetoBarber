@@ -1,0 +1,32 @@
+name: CI - Tenorio's Barber
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  backend-tests:
+    name: Build & JUnit 5 Tests (Java 21)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+          cache-dependency-path: backend/pom.xml
+
+      - name: Grant execute permission for Maven Wrapper
+        working-directory: backend
+        run: chmod +x mvnw
+
+      - name: Run Backend Tests
+        working-directory: backend
+        run: ./mvnw test -B

@@ -221,7 +221,7 @@ erDiagram
 ### 💈 Barbeiros (`/api/barbeiros`)
 - `GET /api/barbeiros` — Lista barbeiros paginados (Suporta `?apenasAtivos=true|false&page=0&size=10`).
 - `GET /api/barbeiros/{id}` — Busca barbeiro por ID.
-- `POST /api/barbeiros` — Cadastra novo barbeiro (`201 Created`).
+- *(Cadastro unificado com criação de usuário/credencial via `POST /api/gestor/barbeiros` — `ROLE_GESTOR`)*.
 - `PUT /api/barbeiros/{id}` — Atualiza barbeiro.
 - `DELETE /api/barbeiros/{id}` — Desativa barbeiro via soft delete (`204 No Content`).
 
