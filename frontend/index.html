@@ -989,6 +989,27 @@
         </div>
     </div>
 
+    <!-- MODAL DE CONFIRMAÇÃO / MOTIVO OPERACIONAL (SUBSTITUI CONFIRM() E PROMPT() NATIVOS) -->
+    <div id="modal-acao-confirmacao" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-acao" style="display: none;">
+        <div class="modal-card auth-modal-card">
+            <button type="button" class="btn-close-modal" id="btn-fechar-modal-acao" aria-label="Fechar">✕</button>
+            <div class="modal-header-simple">
+                <h3 id="titulo-modal-acao">Confirmar Ação</h3>
+                <p id="modal-acao-mensagem">Tem certeza que deseja continuar?</p>
+            </div>
+            <form id="form-modal-acao" class="form-vertical">
+                <div class="form-group" id="group-modal-acao-input" style="display: none;">
+                    <label for="modal-acao-input" id="label-modal-acao-input">Observação</label>
+                    <input type="text" id="modal-acao-input" maxlength="400" autocomplete="off">
+                </div>
+                <div class="modal-confirm-actions">
+                    <button type="button" class="btn btn-ghost" id="btn-cancelar-modal-acao">Voltar</button>
+                    <button type="submit" class="btn btn-primary" id="btn-confirmar-modal-acao">Confirmar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- CONTAINER DE TOASTS FLUTUANTES -->
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 

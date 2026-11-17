@@ -728,13 +728,133 @@ function configurarEventosUI() {
     // Acessibilidade (WCAG 2.2): Fechar modais abertos ao pressionar a tecla Escape
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-            ['modal-auth', 'modal-sucesso', 'modal-meus-agendamentos', 'modal-concluir-atendimento', 'modal-reagendar-atendimento'].forEach(id => {
+            ['modal-acao-confirmacao', 'modal-auth', 'modal-sucesso', 'modal-meus-agendamentos', 'modal-concluir-atendimento', 'modal-reagendar-atendimento'].forEach(id => {
                 const modal = document.getElementById(id);
                 if (modal && modal.style.display && modal.style.display !== 'none') {
-                    modal.style.display = 'none';
+                    if (id === 'modal-acao-confirmacao') {
+                        fecharModalConfirmacao(null);
+                    } else {
+                        modal.style.display = 'none';
+                    }
                 }
             });
         }
+    });
+}
+
+let resolverModalConfirmacaoAtual = null;
+let limparModalConfirmacaoAtual = null;
+
+function fecharModalConfirmacao(resultado) {
+    const modal = document.getElementById('modal-acao-confirmacao');
+    if (modal) modal.style.display = 'none';
+    if (limparModalConfirmacaoAtual) {
+        const cleanup = limparModalConfirmacaoAtual;
+        limparModalConfirmacaoAtual = null;
+        cleanup();
+    }
+    if (resolverModalConfirmacaoAtual) {
+        const resolver = resolverModalConfirmacaoAtual;
+        resolverModalConfirmacaoAtual = null;
+        resolver(resultado);
+    }
+}
+
+function abrirModalConfirmacao({
+    titulo = 'Confirmar Ação',
+    mensagem = 'Tem certeza que deseja continuar?',
+    textoBotaoConfirmar = 'Confirmar',
+    varianteBotao = 'primary',
+    comCampoTexto = false,
+    labelCampoTexto = 'Motivo / Observação',
+    placeholderCampoTexto = '',
+    valorInicial = '',
+    campoObrigatorio = false
+}) {
+    const modal = document.getElementById('modal-acao-confirmacao');
+    const form = document.getElementById('form-modal-acao');
+    const titleEl = document.getElementById('titulo-modal-acao');
+    const msgEl = document.getElementById('modal-acao-mensagem');
+    const inputGroup = document.getElementById('group-modal-acao-input');
+    const inputLabel = document.getElementById('label-modal-acao-input');
+    const inputEl = document.getElementById('modal-acao-input');
+    const btnConfirmar = document.getElementById('btn-confirmar-modal-acao');
+    const btnCancelar = document.getElementById('btn-cancelar-modal-acao');
+    const btnFechar = document.getElementById('btn-fechar-modal-acao');
+
+    if (!modal || !form) {
+        return Promise.resolve(null);
+    }
+
+    if (resolverModalConfirmacaoAtual || limparModalConfirmacaoAtual) {
+        fecharModalConfirmacao(null);
+    }
+
+    titleEl.textContent = titulo;
+    msgEl.textContent = mensagem;
+    btnConfirmar.textContent = textoBotaoConfirmar;
+    btnConfirmar.className = `btn btn-${varianteBotao}`;
+
+    if (comCampoTexto) {
+        inputGroup.style.display = 'flex';
+        inputLabel.textContent = labelCampoTexto;
+        inputEl.placeholder = placeholderCampoTexto;
+        inputEl.value = valorInicial;
+        inputEl.required = Boolean(campoObrigatorio);
+    } else {
+        inputGroup.style.display = 'none';
+        inputEl.required = false;
+        inputEl.value = '';
+    }
+
+    modal.style.display = 'flex';
+
+    setTimeout(() => {
+        if (comCampoTexto) {
+            inputEl.focus();
+            inputEl.select();
+        } else {
+            btnConfirmar.focus();
+        }
+    }, 20);
+
+    return new Promise((resolve) => {
+        resolverModalConfirmacaoAtual = resolve;
+
+        const onSubmit = (e) => {
+            e.preventDefault();
+            const valor = comCampoTexto ? inputEl.value.trim() : '';
+            if (comCampoTexto && campoObrigatorio && !valor) {
+                showToast('Informe um motivo válido para continuar.', 'error');
+                inputEl.focus();
+                return;
+            }
+            fecharModalConfirmacao({ confirmed: true, texto: valor });
+        };
+
+        const onCancel = () => {
+            fecharModalConfirmacao(null);
+        };
+
+        const onBackdropClick = (e) => {
+            if (e.target === modal) {
+                onCancel();
+            }
+        };
+
+        function cleanup() {
+            form.removeEventListener('submit', onSubmit);
+            btnCancelar?.removeEventListener('click', onCancel);
+            btnFechar?.removeEventListener('click', onCancel);
+            modal.removeEventListener('click', onBackdropClick);
+        }
+
+        limparModalConfirmacaoAtual = cleanup;
+
+        form.addEventListener('submit', onSubmit);
+        btnCancelar?.addEventListener('click', onCancel);
+        btnFechar?.addEventListener('click', onCancel);
+        modal.addEventListener('click', onBackdropClick);
     });
 }
 
@@ -985,7 +1105,13 @@ async function abrirModalMeusAgendamentos() {
 }
 
 window.cancelarAgendamentoModal = async function(id) {
-    if (!confirm('Deseja realmente cancelar este agendamento?')) return;
+    const res = await abrirModalConfirmacao({
+        titulo: 'Cancelar Agendamento',
+        mensagem: 'Deseja realmente cancelar este agendamento? Lembre-se de que cancelamentos respeitam a antecedência mínima de 1 hora.',
+        textoBotaoConfirmar: 'Sim, Cancelar',
+        varianteBotao: 'danger'
+    });
+    if (!res?.confirmed) return;
     try {
         await api.cancelarAgendamento(id);
         showToast('Agendamento cancelado com sucesso.');
@@ -1454,7 +1580,13 @@ async function carregarBloqueiosAgenda() {
 }
 
 window.removerBloqueioAgendaPorId = async function(id) {
-    if (!confirm('Deseja remover este bloqueio de horário e liberar a agenda novamente?')) return;
+    const res = await abrirModalConfirmacao({
+        titulo: 'Remover Bloqueio de Agenda',
+        mensagem: 'Deseja remover este bloqueio de horário e liberar a agenda novamente?',
+        textoBotaoConfirmar: 'Sim, Remover Bloqueio',
+        varianteBotao: 'danger'
+    });
+    if (!res?.confirmed) return;
     try {
         await api.removerBloqueioAgenda(id);
         showToast('Bloqueio removido e horário liberado com sucesso!');
@@ -1488,10 +1620,20 @@ window.abrirModalReagendarPorId = function(id) {
 };
 
 window.cancelarAgendamentoOperacionalPorId = async function(id) {
-    const motivo = prompt('Informe o motivo do cancelamento (para registro de auditoria):', 'Solicitado pelo cliente / imprevisto na agenda');
-    if (!motivo || !motivo.trim()) return;
+    const res = await abrirModalConfirmacao({
+        titulo: 'Cancelar Agendamento',
+        mensagem: 'Informe o motivo do cancelamento para registro de auditoria.',
+        textoBotaoConfirmar: 'Confirmar Cancelamento',
+        varianteBotao: 'danger',
+        comCampoTexto: true,
+        labelCampoTexto: 'Motivo do cancelamento',
+        placeholderCampoTexto: 'Ex: Solicitado pelo cliente / imprevisto na agenda',
+        valorInicial: 'Solicitado pelo cliente / imprevisto na agenda',
+        campoObrigatorio: true
+    });
+    if (!res?.confirmed || !res.texto) return;
     try {
-        await api.cancelarAgendamentoOperacional(id, motivo.trim());
+        await api.cancelarAgendamentoOperacional(id, res.texto);
         showToast('Agendamento cancelado com sucesso!');
         await carregarPainelGestorOuBarbeiro();
     } catch (err) {
@@ -1500,10 +1642,20 @@ window.cancelarAgendamentoOperacionalPorId = async function(id) {
 };
 
 window.marcarNaoCompareceuPorId = async function(id) {
-    const obs = prompt('Registrar ausência (No-Show) do cliente. Observação opcional:', 'Cliente não compareceu no horário agendado');
-    if (obs === null) return;
+    const res = await abrirModalConfirmacao({
+        titulo: 'Registrar Ausência (No-Show)',
+        mensagem: 'O agendamento será encerrado sem cobrança e contabilizado no histórico de faltas do cliente.',
+        textoBotaoConfirmar: 'Registrar Falta',
+        varianteBotao: 'warning',
+        comCampoTexto: true,
+        labelCampoTexto: 'Observação (opcional)',
+        placeholderCampoTexto: 'Ex: Cliente não compareceu no horário agendado',
+        valorInicial: 'Cliente não compareceu no horário agendado',
+        campoObrigatorio: false
+    });
+    if (!res?.confirmed) return;
     try {
-        await api.marcarNaoCompareceu(id, obs.trim());
+        await api.marcarNaoCompareceu(id, res.texto || '');
         showToast('Ausência (No-Show) registrada com sucesso!', 'info');
         await carregarPainelGestorOuBarbeiro();
     } catch (err) {
@@ -1611,7 +1763,13 @@ function resetarFormBarbeiro() {
 }
 
 window.desativarBarbeiroCrud = async function(id) {
-    if (!confirm('Deseja desativar este barbeiro? O histórico de atendimentos dele permanecerá intacto.')) return;
+    const res = await abrirModalConfirmacao({
+        titulo: 'Desativar Barbeiro',
+        mensagem: 'Deseja desativar este barbeiro? O histórico de atendimentos dele permanecerá intacto.',
+        textoBotaoConfirmar: 'Sim, Desativar',
+        varianteBotao: 'danger'
+    });
+    if (!res?.confirmed) return;
     try {
         await api.desativarBarbeiro(id);
         showToast('Barbeiro desativado com sucesso.');
@@ -1672,7 +1830,13 @@ function resetarFormServico() {
 }
 
 window.desativarServicoCrud = async function(id) {
-    if (!confirm('Deseja desativar este serviço? O histórico financeiro permanecerá intacto.')) return;
+    const res = await abrirModalConfirmacao({
+        titulo: 'Desativar Serviço',
+        mensagem: 'Deseja desativar este serviço? O histórico financeiro permanecerá intacto.',
+        textoBotaoConfirmar: 'Sim, Desativar',
+        varianteBotao: 'danger'
+    });
+    if (!res?.confirmed) return;
     try {
         await api.desativarServico(id);
         showToast('Serviço desativado com sucesso.');
