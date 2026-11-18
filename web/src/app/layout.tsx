@@ -1,0 +1,40 @@
+import type { Metadata } from 'next';
+import { Plus_Jakarta_Sans } from 'next/font/google';
+import { Providers } from './providers';
+import { Navbar } from '@/components/ui/Navbar';
+import './globals.css';
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
+
+export const metadata: Metadata = {
+  title: "Tenório's Barbearia | Agendamento e Gestão",
+  description:
+    'Agende seu corte ou barba em poucos cliques e acompanhe a operação da barbearia.',
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="pt-BR" className={jakarta.variable}>
+      <body className="min-h-screen flex flex-col bg-[#080A0F] text-slate-50">
+        <Providers>
+          <Navbar />
+          <main className="flex-1">{children}</main>
+          <footer className="border-t border-slate-800 bg-[#080A0F] py-6 text-center text-xs text-slate-400">
+            <div className="mx-auto max-w-[1200px] px-4">
+              © {new Date().getFullYear()} Tenório&apos;s Barbearia. Todos os direitos reservados.
+            </div>
+          </footer>
+        </Providers>
+      </body>
+    </html>
+  );
+}

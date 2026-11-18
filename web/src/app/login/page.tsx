@@ -1,0 +1,233 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Lock, Mail, Phone, User } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { getDefaultRouteForRole, useAuth } from '@/features/auth/auth-context';
+
+type AuthMode = 'login' | 'register';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const { user, isHydrated, login, registrar } = useAuth();
+
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [nome, setNome] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isHydrated && user) {
+      router.replace(getDefaultRouteForRole(user.role));
+    }
+  }, [isHydrated, user, router]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSubmitting(true);
+
+    try {
+      const loggedUser =
+        mode === 'login'
+          ? await login({ email: email.trim(), senha })
+          : await registrar({
+              nome: nome.trim(),
+              email: email.trim(),
+              senha,
+              telefone: telefone.replace(/\D/g, '') || undefined,
+            });
+
+      router.replace(getDefaultRouteForRole(loggedUser.role));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao autenticar.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto flex max-w-md flex-col px-4 py-10 sm:py-14">
+      <div className="rounded-[18px] border border-slate-800 bg-[#0E131F] p-6 shadow-xl sm:p-8">
+        <div className="mb-6 text-center">
+          <h1 className="text-2xl font-extrabold text-slate-50">
+            {mode === 'login' ? 'Acessar Conta' : 'Criar Conta'}
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-300">
+            {mode === 'login'
+              ? 'Entre como cliente, barbeiro ou gestor.'
+              : 'Cadastro rápido para agendar seus horários.'}
+          </p>
+        </div>
+
+        {/* Alternância acessível Login / Cadastro */}
+        <div
+          role="tablist"
+          aria-label="Modo de autenticação"
+          className="mb-6 grid grid-cols-2 gap-1 rounded-[10px] border border-slate-800 bg-[#080A0F] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
+            onClick={() => {
+              setMode('login');
+              setErrorMsg(null);
+            }}
+            className={[
+              'min-h-[44px] rounded-[8px] text-sm font-semibold transition-colors cursor-pointer',
+              mode === 'login'
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-300 hover:text-white',
+            ].join(' ')}
+          >
+            Já tenho conta
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
+            onClick={() => {
+              setMode('register');
+              setErrorMsg(null);
+            }}
+            className={[
+              'min-h-[44px] rounded-[8px] text-sm font-semibold transition-colors cursor-pointer',
+              mode === 'register'
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-300 hover:text-white',
+            ].join(' ')}
+          >
+            Criar conta
+          </button>
+        </div>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="mb-5 rounded-[10px] border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-200"
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'register' && (
+            <>
+              <div>
+                <label
+                  htmlFor="auth-nome"
+                  className="mb-1.5 block text-sm font-semibold text-slate-200"
+                >
+                  Nome completo
+                </label>
+                <div className="relative">
+                  <User
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="auth-nome"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    placeholder="Ex: Lucas Silva"
+                    className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="auth-telefone"
+                  className="mb-1.5 block text-sm font-semibold text-slate-200"
+                >
+                  WhatsApp / Telefone
+                </label>
+                <div className="relative">
+                  <Phone
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="auth-telefone"
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    autoComplete="tel"
+                    value={telefone}
+                    onChange={(e) => setTelefone(e.target.value)}
+                    placeholder="(11) 99999-8888"
+                    className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          <div>
+            <label
+              htmlFor="auth-email"
+              className="mb-1.5 block text-sm font-semibold text-slate-200"
+            >
+              E-mail
+            </label>
+            <div className="relative">
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                id="auth-email"
+                type="email"
+                inputMode="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="seu@email.com"
+                className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="auth-senha"
+              className="mb-1.5 block text-sm font-semibold text-slate-200"
+            >
+              Senha
+            </label>
+            <div className="relative">
+              <Lock
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                id="auth-senha"
+                type="password"
+                required
+                minLength={6}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                placeholder="Mínimo 6 caracteres"
+                className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <Button type="submit" fullWidth size="lg" loading={submitting}>
+            {mode === 'login' ? 'Entrar' : 'Criar conta e continuar'}
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}
