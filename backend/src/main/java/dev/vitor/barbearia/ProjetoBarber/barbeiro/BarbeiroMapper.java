@@ -20,6 +20,19 @@ public class BarbeiroMapper {
         );
     }
 
+    public BarbeiroPublicoResponseDTO toPublicoResponseDTO(BarbeiroModel model) {
+        if (model == null) return null;
+        return new BarbeiroPublicoResponseDTO(
+            model.getId(),
+            model.getNome(),
+            model.getAtivo(),
+            model.getHorarioInicioExpediente() != null ? model.getHorarioInicioExpediente() : BarbeiroModel.EXPEDIENTE_INICIO_PADRAO,
+            model.getHorarioFimExpediente() != null ? model.getHorarioFimExpediente() : BarbeiroModel.EXPEDIENTE_FIM_PADRAO,
+            model.getHorarioInicioPausa(),
+            model.getHorarioFimPausa()
+        );
+    }
+
     public BarbeiroModel toModel(BarbeiroDTO dto) {
         if (dto == null) return null;
         BarbeiroModel model = new BarbeiroModel();

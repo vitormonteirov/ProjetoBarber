@@ -20,7 +20,7 @@ public class BarbeiroController {
     private final BarbeiroMapper barbeiroMapper;
 
     @GetMapping
-    public ResponseEntity<Page<BarbeiroResponseDTO>> listar(
+    public ResponseEntity<Page<BarbeiroPublicoResponseDTO>> listar(
             @RequestParam(defaultValue = "true") boolean apenasAtivos,
             @PageableDefault(size = 10) Pageable pageable,
             @AuthenticationPrincipal UserDetails userDetails) {
@@ -30,13 +30,13 @@ public class BarbeiroController {
         Page<BarbeiroModel> barbeiros = filtrarAtivos
                 ? barbeiroService.listarAtivos(pageable)
                 : barbeiroService.listarTodos(pageable);
-        return ResponseEntity.ok(barbeiros.map(barbeiroMapper::toResponseDTO));
+        return ResponseEntity.ok(barbeiros.map(barbeiroMapper::toPublicoResponseDTO));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<BarbeiroResponseDTO> buscarPorId(@PathVariable Long id) {
+    public ResponseEntity<BarbeiroPublicoResponseDTO> buscarPorId(@PathVariable Long id) {
         return barbeiroService.buscarPorId(id)
-                .map(barbeiroMapper::toResponseDTO)
+                .map(barbeiroMapper::toPublicoResponseDTO)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }

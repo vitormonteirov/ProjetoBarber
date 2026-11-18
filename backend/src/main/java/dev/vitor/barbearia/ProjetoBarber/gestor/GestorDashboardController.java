@@ -1,6 +1,9 @@
 package dev.vitor.barbearia.ProjetoBarber.gestor;
 
+import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroMapper;
+import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroResponseDTO;
+import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseDTO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,8 @@ public class GestorDashboardController {
 
     private final GestorDashboardService dashboardService;
     private final GestorBarbeiroService gestorBarbeiroService;
+    private final BarbeiroService barbeiroService;
+    private final BarbeiroMapper barbeiroMapper;
 
     @GetMapping("/dashboard")
     public ResponseEntity<DashboardResponseDTO> obterDashboard(
@@ -58,6 +63,16 @@ public class GestorDashboardController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
             @RequestParam(required = false) BigDecimal percentual) {
         return ResponseEntity.ok(dashboardService.calcularComissaoBarbeiro(barbeiroId, dataInicio, dataFim, percentual));
+    }
+
+    @GetMapping("/barbeiros")
+    public ResponseEntity<Page<BarbeiroResponseDTO>> listarBarbeirosGestor(
+            @RequestParam(defaultValue = "false") boolean apenasAtivos,
+            @PageableDefault(size = 20) Pageable pageable) {
+        Page<BarbeiroModel> barbeiros = apenasAtivos
+                ? barbeiroService.listarAtivos(pageable)
+                : barbeiroService.listarTodos(pageable);
+        return ResponseEntity.ok(barbeiros.map(barbeiroMapper::toResponseDTO));
     }
 
     @PostMapping("/barbeiros")

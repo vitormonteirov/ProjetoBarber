@@ -21,9 +21,17 @@ public class TokenService {
     private final long expirationHours;
 
     public TokenService(
-            @Value("${api.security.token.secret:projeto-barber-secret-key-super-segura-e-forte-para-jwt-token-hmac-sha-256}") String secret,
+            @Value("${api.security.token.secret:}") String secret,
             @Value("${api.security.token.issuer:ProjetoBarber-API}") String issuer,
             @Value("${api.security.token.expiration-hours:8}") long expirationHours) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "JWT_SECRET não configurado! Defina api.security.token.secret / JWT_SECRET antes de iniciar a aplicação.");
+        }
+        if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET inválido: a chave deve ter no mínimo 32 bytes (256 bits) para HMAC-SHA256.");
+        }
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.issuer = issuer;
         this.expirationHours = expirationHours;

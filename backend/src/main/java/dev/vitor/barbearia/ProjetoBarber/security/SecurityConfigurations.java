@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -33,12 +35,20 @@ public class SecurityConfigurations {
     private final RateLimitingFilter rateLimitingFilter;
     private final SecurityFilter securityFilter;
     private final UsuarioRepository usuarioRepository;
+    private final Environment environment;
 
     @Value("${spring.h2.console.enabled:false}")
     private boolean h2ConsoleEnabled;
 
+    @Value("${springdoc.swagger-ui.enabled:false}")
+    private boolean swaggerUiEnabled;
+
+    @Value("${springdoc.api-docs.enabled:false}")
+    private boolean apiDocsEnabled;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        boolean isProd = environment.acceptsProfiles(Profiles.of("prod"));
         return http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
@@ -51,7 +61,16 @@ public class SecurityConfigurations {
                         req.requestMatchers("/h2-console/**").denyAll();
                     }
 
-                    req.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+                    // Documentação OpenAPI / Swagger UI: desabilitada por padrão fora do perfil dev; se ativada em prod, restrita ao Gestor
+                    if (swaggerUiEnabled || apiDocsEnabled) {
+                        if (isProd) {
+                            req.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("GESTOR");
+                        } else {
+                            req.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+                        }
+                    } else {
+                        req.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").denyAll();
+                    }
 
                     // Observabilidade (Healthcheck / Liveness / Readiness liberados para Docker/Proxy; demais endpoints restritos ao Gestor)
                     req.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll();
