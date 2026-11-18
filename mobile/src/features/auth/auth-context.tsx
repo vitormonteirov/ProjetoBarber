@@ -1,0 +1,141 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
+import type { LoginDTO, LoginResponseDTO, RegistroDTO, Role, SessionUser } from '@shared/types/api';
+import { registerUnauthorizedHandler, setAuthTokenMemory } from '@/lib/api/client';
+import { hydrateApiOverride } from '@/lib/api/config';
+import { authApi } from '@/lib/api/endpoints';
+
+const TOKEN_KEY = 'pb_jwt_token';
+const USER_KEY = 'pb_session_user';
+
+interface AuthContextValue {
+  user: SessionUser | null;
+  isHydrated: boolean;
+  login: (dto: LoginDTO) => Promise<SessionUser>;
+  registrar: (dto: RegistroDTO) => Promise<SessionUser>;
+  logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+async function storageSet(key: string, value: string) {
+  if (Platform.OS === 'web') {
+    window.sessionStorage.setItem(key, value);
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
+async function storageGet(key: string): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return window.sessionStorage.getItem(key);
+  }
+  return SecureStore.getItemAsync(key);
+}
+
+async function storageRemove(key: string) {
+  if (Platform.OS === 'web') {
+    window.sessionStorage.removeItem(key);
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
+
+function toSessionUser(res: LoginResponseDTO): SessionUser {
+  return {
+    id: res.id,
+    nome: res.nome,
+    email: res.email,
+    role: res.role,
+  };
+}
+
+export function getRoleLabel(role: Role): string {
+  if (role === 'ROLE_GESTOR') return 'Gestor';
+  if (role === 'ROLE_BARBEIRO') return 'Barbeiro';
+  return 'Cliente';
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [isHydrated, setIsHydrated] = useState(false);
+
+  const persistSession = useCallback(async (res: LoginResponseDTO) => {
+    const sessionUser = toSessionUser(res);
+    setAuthTokenMemory(res.token);
+    setUser(sessionUser);
+    await Promise.all([
+      storageSet(TOKEN_KEY, res.token),
+      storageSet(USER_KEY, JSON.stringify(sessionUser)),
+    ]);
+    return sessionUser;
+  }, []);
+
+  const logout = useCallback(async () => {
+    setAuthTokenMemory(null);
+    setUser(null);
+    await Promise.all([storageRemove(TOKEN_KEY), storageRemove(USER_KEY)]);
+  }, []);
+
+  useEffect(() => {
+    registerUnauthorizedHandler(() => {
+      void logout();
+    });
+  }, [logout]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        await hydrateApiOverride();
+        const [savedToken, savedUserRaw] = await Promise.all([
+          storageGet(TOKEN_KEY),
+          storageGet(USER_KEY),
+        ]);
+        if (active && savedToken && savedUserRaw) {
+          const parsed = JSON.parse(savedUserRaw) as SessionUser;
+          setAuthTokenMemory(savedToken);
+          setUser(parsed);
+        }
+      } catch {
+        // sessão inválida ignorada
+      } finally {
+        if (active) setIsHydrated(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const login = useCallback(
+    async (dto: LoginDTO) => {
+      const res = await authApi.login(dto);
+      return persistSession(res);
+    },
+    [persistSession],
+  );
+
+  const registrar = useCallback(
+    async (dto: RegistroDTO) => {
+      const res = await authApi.registrar(dto);
+      return persistSession(res);
+    },
+    [persistSession],
+  );
+
+  return (
+    <AuthContext.Provider value={{ user, isHydrated, login, registrar, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth deve ser usado dentro de AuthProvider.');
+  }
+  return ctx;
+}

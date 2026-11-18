@@ -1,0 +1,325 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
+import { LogOut, Server, ShieldCheck, User } from 'lucide-react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { colors, layout, radius, spacing, typography } from '@shared/theme/tokens';
+import { getApiBaseUrl, setCustomApiBaseUrl } from '@/lib/api/config';
+import { getRoleLabel, useAuth } from '@/features/auth/auth-context';
+import { AppButton } from '@/components/ui/AppButton';
+
+type AuthMode = 'login' | 'register';
+
+export default function ContaScreen() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { user, login, registrar, logout } = useAuth();
+
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [nome, setNome] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [apiUrlInput, setApiUrlInput] = useState(() => getApiBaseUrl());
+
+  useEffect(() => {
+    setApiUrlInput(getApiBaseUrl());
+  }, [showServerConfig]);
+
+  async function handleAuth() {
+    setSubmitting(true);
+    try {
+      const logged =
+        mode === 'login'
+          ? await login({ email: email.trim(), senha })
+          : await registrar({
+              nome: nome.trim(),
+              email: email.trim(),
+              senha,
+              telefone: telefone.replace(/\D/g, '') || undefined,
+            });
+
+      if (logged.role === 'ROLE_BARBEIRO' || logged.role === 'ROLE_GESTOR') {
+        router.replace('/agenda');
+      } else {
+        router.replace('/meus-horarios');
+      }
+    } catch (err) {
+      Alert.alert(
+        'Não foi possível entrar',
+        err instanceof Error ? err.message : 'Verifique suas credenciais.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSaveServer() {
+    const finalUrl = await setCustomApiBaseUrl(apiUrlInput);
+    setApiUrlInput(finalUrl);
+    void queryClient.invalidateQueries();
+    Alert.alert('Servidor atualizado', `Usando API em:\n${finalUrl}`);
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.pageTitle}>Minha Conta</Text>
+        <Text style={styles.pageSub}>
+          {user ? 'Dados do seu acesso atual.' : 'Entre como cliente, barbeiro ou gestor.'}
+        </Text>
+
+        {user ? (
+          <View style={styles.card}>
+            <View style={styles.profileHeader}>
+              <View style={styles.avatar}>
+                <User size={24} color={colors.accentTextOnDark} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.userName}>{user.nome}</Text>
+                <Text style={styles.userEmail}>{user.email}</Text>
+                <View style={styles.rolePill}>
+                  <ShieldCheck size={13} color={colors.accentTextOnDark} />
+                  <Text style={styles.roleText}>{getRoleLabel(user.role)}</Text>
+                </View>
+              </View>
+            </View>
+
+            {user.role === 'ROLE_GESTOR' && (
+              <View style={styles.infoBanner}>
+                <Text style={styles.infoBannerText}>
+                  No celular você acompanha a Agenda Geral e baixa de atendimentos. Relatórios financeiros, comissões e cadastros completos ficam no Painel Web.
+                </Text>
+              </View>
+            )}
+
+            <AppButton
+              title="Sair da Conta"
+              variant="danger"
+              icon={<LogOut size={16} color="#FFFFFF" />}
+              onPress={() => void logout()}
+              style={{ marginTop: spacing.lg }}
+            />
+          </View>
+        ) : (
+          <View style={styles.card}>
+            <View style={styles.tabs}>
+              <Pressable
+                onPress={() => setMode('login')}
+                style={[styles.tabBtn, mode === 'login' && styles.tabBtnActive]}
+              >
+                <Text style={styles.tabText}>Já tenho conta</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setMode('register')}
+                style={[styles.tabBtn, mode === 'register' && styles.tabBtnActive]}
+              >
+                <Text style={styles.tabText}>Criar conta</Text>
+              </Pressable>
+            </View>
+
+            {mode === 'register' && (
+              <>
+                <Text style={styles.label}>Nome completo</Text>
+                <TextInput
+                  value={nome}
+                  onChangeText={setNome}
+                  placeholder="Ex: Lucas Silva"
+                  placeholderTextColor={colors.textSubtle}
+                  style={styles.input}
+                />
+
+                <Text style={styles.label}>WhatsApp / Telefone</Text>
+                <TextInput
+                  value={telefone}
+                  onChangeText={setTelefone}
+                  keyboardType="phone-pad"
+                  placeholder="(11) 99999-8888"
+                  placeholderTextColor={colors.textSubtle}
+                  style={styles.input}
+                />
+              </>
+            )}
+
+            <Text style={styles.label}>E-mail</Text>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              placeholder="seu@email.com"
+              placeholderTextColor={colors.textSubtle}
+              style={styles.input}
+            />
+
+            <Text style={styles.label}>Senha</Text>
+            <TextInput
+              value={senha}
+              onChangeText={setSenha}
+              secureTextEntry
+              placeholder="Mínimo 6 caracteres"
+              placeholderTextColor={colors.textSubtle}
+              style={styles.input}
+            />
+
+            <AppButton
+              title={mode === 'login' ? 'Entrar' : 'Criar conta e continuar'}
+              loading={submitting}
+              onPress={() => void handleAuth()}
+              style={{ marginTop: spacing.sm }}
+            />
+          </View>
+        )}
+
+        {/* Configuração opcional do backend local para Expo Go */}
+        <View style={[styles.card, { marginTop: spacing.lg }]}>
+          <Pressable
+            onPress={() => setShowServerConfig((prev) => !prev)}
+            style={styles.serverToggle}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Server size={18} color={colors.accent} />
+              <Text style={styles.serverTitle}>Conexão com o Servidor</Text>
+            </View>
+            <Text style={styles.serverLink}>{showServerConfig ? 'Ocultar' : 'Ajustar'}</Text>
+          </Pressable>
+
+          <Text style={styles.serverCurrent}>Atual: {getApiBaseUrl()}</Text>
+
+          {showServerConfig && (
+            <View style={{ marginTop: spacing.md }}>
+              <Text style={styles.label}>
+                URL da API (use o IP do seu PC na rede Wi-Fi no celular físico)
+              </Text>
+              <TextInput
+                value={apiUrlInput}
+                onChangeText={setApiUrlInput}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="http://192.168.0.15:8080/api"
+                placeholderTextColor={colors.textSubtle}
+                style={styles.input}
+              />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <AppButton
+                  title="Padrão Automático"
+                  variant="ghost"
+                  onPress={async () => {
+                    const def = await setCustomApiBaseUrl(null);
+                    setApiUrlInput(def);
+                    void queryClient.invalidateQueries();
+                  }}
+                  style={{ flex: 1 }}
+                />
+                <AppButton
+                  title="Salvar URL"
+                  variant="secondary"
+                  onPress={() => void handleSaveServer()}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: colors.bgBase },
+  container: { padding: spacing.lg, paddingBottom: spacing['2xl'] },
+  pageTitle: { color: colors.textMain, fontSize: typography.sizes['2xl'], fontWeight: '800' },
+  pageSub: { color: colors.textMuted, fontSize: typography.sizes.sm, marginTop: 2, marginBottom: spacing.lg },
+  card: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgSurface,
+    padding: spacing.lg,
+  },
+  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  avatar: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(37, 99, 235, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userName: { color: colors.textMain, fontSize: typography.sizes.lg, fontWeight: '800' },
+  userEmail: { color: colors.textMuted, fontSize: typography.sizes.xs, marginTop: 2 },
+  rolePill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 6,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(37, 99, 235, 0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  roleText: { color: colors.accentTextOnDark, fontSize: 11, fontWeight: '800' },
+  infoBanner: {
+    marginTop: spacing.md,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.borderHover,
+    padding: spacing.md,
+  },
+  infoBannerText: { color: colors.textMuted, fontSize: typography.sizes.xs, lineHeight: 18 },
+  tabs: {
+    flexDirection: 'row',
+    gap: 6,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bgBase,
+    padding: 4,
+    marginBottom: spacing.lg,
+  },
+  tabBtn: {
+    flex: 1,
+    minHeight: layout.minTouchTarget,
+    borderRadius: radius.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabBtnActive: { backgroundColor: colors.primary },
+  tabText: { color: colors.textMain, fontSize: typography.sizes.sm, fontWeight: '700' },
+  label: { color: colors.textMuted, fontSize: typography.sizes.xs, fontWeight: '700', marginBottom: 4 },
+  input: {
+    minHeight: 46,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderHover,
+    backgroundColor: colors.bgCard,
+    paddingHorizontal: 12,
+    color: colors.textMain,
+    fontSize: typography.sizes.base,
+    marginBottom: spacing.md,
+  },
+  serverToggle: {
+    minHeight: layout.minTouchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  serverTitle: { color: colors.textMain, fontSize: typography.sizes.sm, fontWeight: '700' },
+  serverLink: { color: colors.accentTextOnDark, fontSize: typography.sizes.xs, fontWeight: '700' },
+  serverCurrent: { color: colors.textSubtle, fontSize: typography.sizes.xs },
+});
