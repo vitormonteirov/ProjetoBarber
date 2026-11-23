@@ -84,7 +84,7 @@ Ao longo do desenvolvimento, a aplicação passou por marcos incrementais de arq
 
 10. **Auditoria e Atualização de Segurança**:
     - Análise de vulnerabilidades via Mend.io / Inspeção de Dependências.
-    - Atualização explícita no `pom.xml` das versões seguras para `mysql-connector-j` (26.7.0), `tomcat-embed` (11.0.26), `logback` (1.6.3) e `jackson-bom` (3.1.7).
+    - Atualização explícita no `pom.xml` das versões seguras para `tomcat-embed` (11.0.26), `logback` (1.6.3) e `jackson-bom` (3.1.7).
 
 ---
 

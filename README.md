@@ -66,21 +66,29 @@ ProjetoBarber/
    ```
 2. Leia o QR Code no aplicativo **Expo Go** ou pressione `a` para emulador Android. Consulte [`mobile/README.md`](mobile/README.md) para detalhes de rede local.
 
-### 4. Deploy em Produção (VPS / Docker Compose)
-1. Copie `.env.example` para `.env` na raiz do projeto e configure `DB_PASSWORD`, `JWT_SECRET`, `GESTOR_SENHA` e `CORS_ALLOWED_ORIGINS`.
-2. Suba toda a stack (PostgreSQL 16 + Backend Java 21 + Web Next.js 15 Standalone):
+### 4. Deploy em Produção (VPS / Docker Compose + TLS Automático)
+1. Configure o firewall da VPS (apenas portas `22`, `80` e `443` abertas):
+   ```bash
+   sudo ./scripts/setup-firewall.sh
+   ```
+2. Copie `.env.example` para `.env` na raiz do projeto (`chmod 600 .env`) e preencha `APP_DOMAIN`, `DB_PASSWORD`, `JWT_SECRET`, `GESTOR_SENHA`, `INTERNAL_PROXY_SECRET` e `CORS_ALLOWED_ORIGINS` (HTTPS).
+3. Suba toda a stack (Caddy TLS Proxy + PostgreSQL 16 + Backend Java 21 + Web Next.js 15 Standalone):
    ```bash
    docker compose up -d --build
    ```
+   *(Para desenvolvimento local sem domínio TLS, use o override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.)*
 
-### 4. Backup Automatizado do PostgreSQL (VPS)
-O script [`scripts/backup-postgres.sh`](scripts/backup-postgres.sh) gera dumps comprimidos (`.sql.gz`) via `docker compose exec -T postgres pg_dump` com retenção automática de **14 dias**:
+### 5. Backup e Restauração do PostgreSQL (VPS)
+O script [`scripts/backup-postgres.sh`](scripts/backup-postgres.sh) gera dumps comprimidos e verificados (`gzip -t` + `sha256sum`) em `/var/backups/projetobarber` (fora do repositório), com retenção de **14 dias** e suporte opcional a criptografia `age` (`BACKUP_AGE_RECIPIENT`):
 ```bash
-chmod +x scripts/backup-postgres.sh
+chmod +x scripts/backup-postgres.sh scripts/restore-postgres.sh
 # Adicione ao crontab da VPS (ex.: todos os dias às 03:00):
 # 0 3 * * * /opt/ProjetoBarber/scripts/backup-postgres.sh >> /var/log/barber-backup.log 2>&1
 ```
+Para restauração controlada, utilize [`scripts/restore-postgres.sh`](scripts/restore-postgres.sh).
 
-### 5. Integração Contínua (CI)
-Todos os pushes e pull requests nas branches principais executam automaticamente a suíte JUnit 5 em **Java 21** via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+### 6. Segurança e Integração Contínua (CI/CD)
+- **CI (`.github/workflows/ci.yml`):** Executa testes Java 21 (unitários + Testcontainers PostgreSQL 16), validação/build/audit do Web, typecheck do Mobile, varredura de segredos (**Gitleaks**), lint de Dockerfiles (**Hadolint**) e análise SCA/IaC (**Trivy**).
+- **SAST (`.github/workflows/codeql.yml`):** Análise estática CodeQL para Java e TypeScript/JavaScript.
+- **Diretrizes e Release:** Consulte [`SECURITY.md`](SECURITY.md) e [`docs/RELEASE-CHECKLIST.md`](docs/RELEASE-CHECKLIST.md).
 

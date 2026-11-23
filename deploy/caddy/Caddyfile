@@ -29,7 +29,7 @@
 	}
 
 	# Bloqueia acesso externo direto a caminhos internos/sensíveis por defesa em profundidade
-	@blocked path /actuator/* /swagger-ui* /v3/api-docs* /h2-console* /.env* /.git*
+	@blocked path /actuator/* /swagger-ui* /v3/api-docs* /.env* /.git*
 	respond @blocked 404
 
 	# Encaminha exclusivamente para o container web (Next.js standalone)

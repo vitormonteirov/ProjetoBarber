@@ -26,9 +26,9 @@ class DataInitializerFailFastTest {
     @Test
     @DisplayName("Perfil prod deve falhar se houver segredo padrão, DB sem senha, URL não-PostgreSQL ou senha fraca")
     void prodDeveFalharComConfiguracoesInseguras() {
-        // DATABASE_URL não-PostgreSQL em prod
+        // DATABASE_URL que não seja JDBC PostgreSQL válido em prod
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, true, "jdbc:mysql://localhost:3306/barber_db",
+                true, true, "postgresql://localhost:5432/barber_db",
                 STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS));
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
                 true, true, "",

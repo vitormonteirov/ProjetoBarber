@@ -66,8 +66,8 @@ class SecurityHardeningIntegrationTest {
     }
 
     @Test
-    @DisplayName("Configuração padrão deve usar PostgreSQL e Flyway (sem H2)")
-    void configuracaoPadraoDeveUsarPostgresESemH2() throws Exception {
+    @DisplayName("Configuração padrão deve usar PostgreSQL e Flyway")
+    void configuracaoPadraoDeveUsarPostgres() throws Exception {
         var props = new java.util.Properties();
         try (var in = getClass().getClassLoader().getResourceAsStream("application.properties")) {
             assertNotNull(in);
@@ -75,7 +75,7 @@ class SecurityHardeningIntegrationTest {
         }
         assertEquals("org.postgresql.Driver", props.getProperty("spring.datasource.driverClassName"));
         assertEquals("org.hibernate.dialect.PostgreSQLDialect", props.getProperty("spring.jpa.database-platform"));
-        assertNull(props.getProperty("spring.h2.console.enabled"));
+        assertEquals("true", props.getProperty("spring.flyway.enabled"));
     }
 
     @Test

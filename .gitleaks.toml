@@ -1,0 +1,17 @@
+title = "Gitleaks Config - Tenorio's Barber"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Arquivos de exemplo com placeholders fictícios e digests SHA-256 de denylist"
+paths = [
+  '''^\.env\.example$''',
+  '''^backend/\.env\.example$''',
+  '''^web/\.env\.example$''',
+  '''^mobile/\.env\.example$''',
+]
+regexes = [
+  '''SUBSTITUA_POR_[A-Z0-9_]+''',
+  '''dev-only-local-jwt-secret-change-me-32bytes-minimum''',
+]

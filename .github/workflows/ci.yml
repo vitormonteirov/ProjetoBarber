@@ -1,15 +1,23 @@
-name: CI - Tenorio's Barber
+name: CI & Security - Tenorio's Barber
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'sec/**' ]
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend-tests:
-    name: Build & JUnit 5 Tests (Java 21)
+    name: Backend - Build & JUnit 5 Tests (Java 21)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -27,6 +35,114 @@ jobs:
         working-directory: backend
         run: chmod +x mvnw
 
-      - name: Run Backend Tests
+      - name: Run Backend Tests (Unit + Testcontainers PostgreSQL 16)
         working-directory: backend
         run: ./mvnw test -B
+
+  web-checks:
+    name: Web - Typecheck, Lint, Build & Audit (Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: TypeScript typecheck
+        working-directory: web
+        run: npm run typecheck
+
+      - name: ESLint check
+        working-directory: web
+        run: npm run lint
+
+      - name: Next.js production build
+        working-directory: web
+        run: npm run build
+
+      - name: Audit production dependencies (high/critical)
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
+
+  mobile-checks:
+    name: Mobile - Typecheck (Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: TypeScript typecheck
+        working-directory: mobile
+        run: npx tsc --noEmit
+
+  secret-scan:
+    name: Security - Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  container-iac-scan:
+    name: Security - Dockerfile Lint & Trivy IaC/SCA Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lint backend/Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: backend/Dockerfile
+          failure-threshold: error
+
+      - name: Lint web/Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: web/Dockerfile
+          failure-threshold: error
+
+      - name: Trivy IaC & Vulnerability Scan (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,misconfig,secret'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
