@@ -1,7 +1,7 @@
 # ==============================================================================
 # ESTÁGIO 1: Build da Aplicação com Maven & JDK 21
 # ==============================================================================
-FROM eclipse-temurin:21-jdk-alpine AS builder
+FROM eclipse-temurin:21.0.6_7-jdk-alpine AS builder
 WORKDIR /build
 
 # Copia o Maven Wrapper e o pom.xml primeiro para aproveitar cache de camadas
@@ -14,28 +14,31 @@ COPY src/ src/
 RUN ./mvnw clean package -DskipTests -B
 
 # ==============================================================================
-# ESTÁGIO 2: Runtime Enxuto (JRE 21 Alpine) com Usuário Não-Root (Hardening)
+# ESTÁGIO 2: Runtime Enxuto (JRE 21 Alpine) com Usuário Não-Root e JAR Somente-Leitura
 # ==============================================================================
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21.0.6_7-jre-alpine
 WORKDIR /app
 
-# Configura timezone padrão para America/Sao_Paulo e cria grupo/usuário não-root
-RUN apk add --no-cache tzdata curl \
+# Configura timezone padrão para America/Sao_Paulo e cria grupo/usuário não-root (sem instalar curl)
+RUN apk add --no-cache tzdata \
     && cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime \
     && echo "America/Sao_Paulo" > /etc/timezone \
     && addgroup -S barbergroup && adduser -S barberuser -G barbergroup
 
-COPY --from=builder /build/target/*.jar app.jar
-RUN chown -R barberuser:barbergroup /app
+COPY --from=builder /build/target/*.jar /app/app.jar
+RUN chown root:barbergroup /app /app/app.jar \
+    && chmod 0550 /app \
+    && chmod 0440 /app/app.jar
 
 USER barberuser
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=15s --timeout=5s --start-period=25s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/actuator/health || exit 1
 
 ENV TZ=America/Sao_Paulo \
-    JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+    JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
 
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]
+# exec garante PID 1 para o processo Java e shutdown gracioso via SIGTERM
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

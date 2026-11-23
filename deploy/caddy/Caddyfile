@@ -1,0 +1,47 @@
+{
+	# Desabilita API administrativa local para reduzir superfície de ataque
+	admin off
+	email {$ACME_EMAIL:admin@tenoriosbarber.com.br}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# Limite de payload na borda (complementa RequestSizeLimitFilter e proxy Next.js)
+	request_body {
+		max_size 256KB
+	}
+
+	# TLS moderno (TLS 1.2+ / 1.3) gerenciado automaticamente pelo Caddy
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	# Cabeçalhos de segurança de transporte e mitigação de fingerprinting
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		-Server
+		-X-Powered-By
+	}
+
+	# Bloqueia acesso externo direto a caminhos internos/sensíveis por defesa em profundidade
+	@blocked path /actuator/* /swagger-ui* /v3/api-docs* /h2-console* /.env* /.git*
+	respond @blocked 404
+
+	# Encaminha exclusivamente para o container web (Next.js standalone)
+	# Sobrescreve headers de IP para impedir spoofing por clientes externos
+	reverse_proxy web:3000 {
+		header_up -CF-Connecting-IP
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 20s
+		}
+	}
+}

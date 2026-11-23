@@ -69,12 +69,26 @@ yarn-error.log*
 .claude/
 **/.claude/
 
-# Markdown (com exceção dos arquivos README)
+# Backups e dumps de banco de dados (NUNCA versionar)
+backups/
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.age
+*.gpg
+!backend/src/main/resources/db/migration/*.sql
+
+# Markdown (com exceção de README, SECURITY, GEMINI e documentação versionada)
 *.md
 *.MD
 !README.md
 !**/README.md
 !README.MD
 !**/README.MD
+!SECURITY.md
+!GEMINI.md
+!mobile/AGENTS.md
+!docs/**/*.md
 
 
