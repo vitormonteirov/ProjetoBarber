@@ -50,10 +50,6 @@ public class BarbeiroService {
 
         LocalTime inicioPausa = dto.horarioInicioPausa();
         LocalTime fimPausa = dto.horarioFimPausa();
-        if (inicioPausa == null && fimPausa == null) {
-            inicioPausa = BarbeiroModel.PAUSA_INICIO_PADRAO;
-            fimPausa = BarbeiroModel.PAUSA_FIM_PADRAO;
-        }
 
         validarExpedienteEPausa(inicioExp, fimExp, inicioPausa, fimPausa);
 
@@ -99,7 +95,8 @@ public class BarbeiroService {
                 }
             }
 
-            barbeiro.setNome(dto.nome().trim());
+            String nomeNormalizado = dto.nome().trim();
+            barbeiro.setNome(nomeNormalizado);
             barbeiro.setEmail(emailNovo);
             barbeiro.setTelefone(dto.telefone().trim());
             barbeiro.setHorarioInicioExpediente(inicioExp);
@@ -108,12 +105,21 @@ public class BarbeiroService {
             barbeiro.setHorarioFimPausa(dto.horarioFimPausa());
             BarbeiroModel salvo = barbeiroRepository.save(barbeiro);
 
-            if (emailAnterior != null && emailNovo != null && trocouEmail) {
+            if (emailAnterior != null) {
                 usuarioRepository.findByEmailIgnoreCase(emailAnterior).ifPresent(usuario -> {
-                    usuario.setEmail(emailNovo);
-                    usuario.setNome(dto.nome().trim());
-                    usuario.incrementarTokenVersion();
-                    usuarioRepository.save(usuario);
+                    boolean alterouUsuario = false;
+                    if (!nomeNormalizado.equals(usuario.getNome())) {
+                        usuario.setNome(nomeNormalizado);
+                        alterouUsuario = true;
+                    }
+                    if (trocouEmail && emailNovo != null) {
+                        usuario.setEmail(emailNovo);
+                        usuario.incrementarTokenVersion();
+                        alterouUsuario = true;
+                    }
+                    if (alterouUsuario) {
+                        usuarioRepository.save(usuario);
+                    }
                 });
             }
             return salvo;

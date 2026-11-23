@@ -65,9 +65,5 @@ public class BarbeiroModel {
         if (percentualComissao == null) percentualComissao = PERCENTUAL_COMISSAO_PADRAO;
         if (horarioInicioExpediente == null) horarioInicioExpediente = EXPEDIENTE_INICIO_PADRAO;
         if (horarioFimExpediente == null) horarioFimExpediente = EXPEDIENTE_FIM_PADRAO;
-        if (horarioInicioPausa == null && horarioFimPausa == null) {
-            horarioInicioPausa = PAUSA_INICIO_PADRAO;
-            horarioFimPausa = PAUSA_FIM_PADRAO;
-        }
     }
 }

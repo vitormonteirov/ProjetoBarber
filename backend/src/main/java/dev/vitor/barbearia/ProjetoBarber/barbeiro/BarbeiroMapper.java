@@ -36,19 +36,14 @@ public class BarbeiroMapper {
     public BarbeiroModel toModel(BarbeiroDTO dto) {
         if (dto == null) return null;
         BarbeiroModel model = new BarbeiroModel();
-        model.setNome(dto.nome());
-        model.setEmail(dto.email());
-        model.setTelefone(dto.telefone());
+        model.setNome(dto.nome() != null ? dto.nome().trim() : null);
+        model.setEmail(dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(dto.email()));
+        model.setTelefone(dto.telefone() != null ? dto.telefone().trim() : null);
         model.setAtivo(true);
         model.setHorarioInicioExpediente(dto.horarioInicioExpediente() != null ? dto.horarioInicioExpediente() : BarbeiroModel.EXPEDIENTE_INICIO_PADRAO);
         model.setHorarioFimExpediente(dto.horarioFimExpediente() != null ? dto.horarioFimExpediente() : BarbeiroModel.EXPEDIENTE_FIM_PADRAO);
-        if (dto.horarioInicioPausa() == null && dto.horarioFimPausa() == null) {
-            model.setHorarioInicioPausa(BarbeiroModel.PAUSA_INICIO_PADRAO);
-            model.setHorarioFimPausa(BarbeiroModel.PAUSA_FIM_PADRAO);
-        } else {
-            model.setHorarioInicioPausa(dto.horarioInicioPausa());
-            model.setHorarioFimPausa(dto.horarioFimPausa());
-        }
+        model.setHorarioInicioPausa(dto.horarioInicioPausa());
+        model.setHorarioFimPausa(dto.horarioFimPausa());
         return model;
     }
 }
