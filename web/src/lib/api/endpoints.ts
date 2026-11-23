@@ -41,6 +41,12 @@ export const authApi = {
     apiRequest<LoginResponseDTO>('/auth/refresh', {
       method: 'POST',
     }),
+
+  logout: () =>
+    apiRequest<void>('/auth/logout', {
+      method: 'POST',
+      timeoutMs: 4000,
+    }),
 };
 
 export const catalogoApi = {

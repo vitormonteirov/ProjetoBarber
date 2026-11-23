@@ -39,6 +39,12 @@ export function getStoredUserRaw(): string | null {
   return window.sessionStorage.getItem(USER_KEY);
 }
 
+let onUnauthorizedCallback: (() => void) | null = null;
+
+export function registerUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorizedCallback = handler;
+}
+
 type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown;
   timeoutMs?: number;
@@ -48,7 +54,7 @@ export async function apiRequest<T>(
   endpoint: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { body, headers: customHeaders, timeoutMs = 12000, ...rest } = options;
+  const { body, headers: customHeaders, timeoutMs = 12000, signal: externalSignal, ...rest } = options;
 
   const headers = new Headers(customHeaders);
   if (body !== undefined && !headers.has('Content-Type')) {
@@ -62,22 +68,30 @@ export async function apiRequest<T>(
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const combinedSignal =
+    externalSignal && typeof AbortSignal !== 'undefined' && 'any' in AbortSignal
+      ? AbortSignal.any([externalSignal, controller.signal])
+      : externalSignal ?? controller.signal;
 
   try {
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...rest,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: options.signal ?? controller.signal,
+      signal: combinedSignal,
     });
 
     if (!response.ok) {
       if (response.status === 401 && !endpoint.startsWith('/auth/')) {
         clearStoredSession();
+        onUnauthorizedCallback?.();
       }
       let problem: ApiProblemDetail | undefined;
       try {
-        problem = (await response.json()) as ApiProblemDetail;
+        const contentType = response.headers.get('content-type') ?? '';
+        if (contentType.includes('json')) {
+          problem = (await response.json()) as ApiProblemDetail;
+        }
       } catch {
         problem = undefined;
       }

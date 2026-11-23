@@ -6,7 +6,8 @@ const currencyFormatter = new Intl.NumberFormat('pt-BR', {
 });
 
 export function formatCurrencyBRL(value: number | null | undefined): string {
-  return currencyFormatter.format(Number(value ?? 0));
+  const num = Number(value ?? 0);
+  return currencyFormatter.format(Number.isFinite(num) ? num : 0);
 }
 
 /**
@@ -75,8 +76,8 @@ export function buildWhatsAppReminderUrl(params: {
   dataHora: string;
 }): string | null {
   const digits = params.telefone.replace(/\D/g, '');
-  if (!digits) return null;
-  const phoneWithDDI = digits.startsWith('55') ? digits : `55${digits}`;
+  if (digits.length < 10 || digits.length > 13) return null;
+  const phoneWithDDI = digits.length >= 12 && digits.startsWith('55') ? digits : `55${digits}`;
   const msg =
     `Olá, ${params.clienteNome}! Passando para confirmar seu agendamento na Tenório's Barbearia:\n` +
     `✂️ Serviço: ${params.servicoNome}\n` +
@@ -101,25 +102,45 @@ export const STATUS_AGENDAMENTO_LABEL: Record<StatusAgendamento, string> = {
   NAO_COMPARECEU: 'Não compareceu',
 };
 
+const MAX_ERROR_MESSAGE_LENGTH = 300;
+
+function sanitizeErrorText(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // Evita exibir payloads HTML/stack traces crus vindos de proxies intermediários
+  if (trimmed.startsWith('<') || trimmed.includes('<!DOCTYPE')) return null;
+  return trimmed.length > MAX_ERROR_MESSAGE_LENGTH
+    ? `${trimmed.slice(0, MAX_ERROR_MESSAGE_LENGTH)}…`
+    : trimmed;
+}
+
 /**
  * Extrai mensagem amigável de erro a partir do padrão RFC 7807 (Spring ProblemDetail).
  */
 export function extractApiErrorMessage(payload: unknown, fallbackStatus?: number): string {
+  if (fallbackStatus && fallbackStatus >= 500) {
+    return 'Servidor instável no momento. Tente novamente em instantes.';
+  }
   if (payload && typeof payload === 'object') {
     const err = payload as ApiProblemDetail;
     if (err.errors && typeof err.errors === 'object') {
-      const fieldMsgs = Object.values(err.errors).filter(Boolean);
+      const fieldMsgs = Object.values(err.errors)
+        .map(sanitizeErrorText)
+        .filter((m): m is string => Boolean(m));
       if (fieldMsgs.length > 0) return fieldMsgs.join(' • ');
     }
-    if (err.detail) return err.detail;
-    if (err.mensagem) return err.mensagem;
-    if (err.message) return err.message;
+    const detail = sanitizeErrorText(err.detail);
+    if (detail) return detail;
+    const mensagem = sanitizeErrorText(err.mensagem);
+    if (mensagem) return mensagem;
+    const message = sanitizeErrorText(err.message);
+    if (message) return message;
   }
   if (fallbackStatus === 401) return 'Sessão expirada ou credenciais inválidas. Entre novamente.';
   if (fallbackStatus === 403) return 'Você não tem permissão para realizar esta ação.';
   if (fallbackStatus === 404) return 'Registro não encontrado.';
-  if (fallbackStatus && fallbackStatus >= 500) {
-    return 'Servidor instável no momento. Tente novamente em instantes.';
-  }
+  if (fallbackStatus === 413) return 'Os dados enviados excedem o tamanho máximo permitido.';
+  if (fallbackStatus === 429) return 'Muitas requisições em pouco tempo. Aguarde um minuto e tente novamente.';
   return 'Não foi possível concluir a solicitação. Verifique sua conexão e tente novamente.';
 }

@@ -213,7 +213,11 @@ export function FinanceiroTab() {
       'Valor Comissao (R$)',
     ];
 
-    const escaparCsv = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const escaparCsv = (val: unknown) => {
+      const raw = String(val ?? '').replace(/\r?\n/g, ' ');
+      const safe = /^[\s]*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
 
     const linhas = itens.map((h) =>
       [
