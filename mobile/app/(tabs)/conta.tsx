@@ -39,14 +39,28 @@ export default function ContaScreen() {
   }, [showServerConfig]);
 
   async function handleAuth() {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      Alert.alert('Dados inválidos', 'Informe um e-mail válido.');
+      return;
+    }
+    if (senha.length < 6) {
+      Alert.alert('Dados inválidos', 'A senha deve conter pelo menos 6 caracteres.');
+      return;
+    }
+    if (mode === 'register' && nome.trim().length < 2) {
+      Alert.alert('Dados inválidos', 'Informe seu nome completo.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const logged =
         mode === 'login'
-          ? await login({ email: email.trim(), senha })
+          ? await login({ email: trimmedEmail, senha })
           : await registrar({
               nome: nome.trim(),
-              email: email.trim(),
+              email: trimmedEmail,
               senha,
               telefone: telefone.replace(/\D/g, '') || undefined,
             });
@@ -67,10 +81,19 @@ export default function ContaScreen() {
   }
 
   async function handleSaveServer() {
-    const finalUrl = await setCustomApiBaseUrl(apiUrlInput);
-    setApiUrlInput(finalUrl);
-    void queryClient.invalidateQueries();
-    Alert.alert('Servidor atualizado', `Usando API em:\n${finalUrl}`);
+    if (!__DEV__) return;
+    try {
+      await logout();
+      const finalUrl = await setCustomApiBaseUrl(apiUrlInput);
+      setApiUrlInput(finalUrl);
+      queryClient.clear();
+      Alert.alert(
+        'Servidor atualizado',
+        `Sessão encerrada por segurança. Usando API em:\n${finalUrl}`,
+      );
+    } catch (err) {
+      Alert.alert('URL inválida', err instanceof Error ? err.message : 'Informe uma URL válida.');
+    }
   }
 
   return (
@@ -183,56 +206,59 @@ export default function ContaScreen() {
           </View>
         )}
 
-        {/* Configuração opcional do backend local para Expo Go */}
-        <View style={[styles.card, { marginTop: spacing.lg }]}>
-          <Pressable
-            onPress={() => setShowServerConfig((prev) => !prev)}
-            style={styles.serverToggle}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Server size={18} color={colors.accent} />
-              <Text style={styles.serverTitle}>Conexão com o Servidor</Text>
-            </View>
-            <Text style={styles.serverLink}>{showServerConfig ? 'Ocultar' : 'Ajustar'}</Text>
-          </Pressable>
-
-          <Text style={styles.serverCurrent}>Atual: {getApiBaseUrl()}</Text>
-
-          {showServerConfig && (
-            <View style={{ marginTop: spacing.md }}>
-              <Text style={styles.label}>
-                URL da API (use o IP do seu PC na rede Wi-Fi no celular físico)
-              </Text>
-              <TextInput
-                value={apiUrlInput}
-                onChangeText={setApiUrlInput}
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder="http://192.168.0.15:8080/api"
-                placeholderTextColor={colors.textSubtle}
-                style={styles.input}
-              />
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <AppButton
-                  title="Padrão Automático"
-                  variant="ghost"
-                  onPress={async () => {
-                    const def = await setCustomApiBaseUrl(null);
-                    setApiUrlInput(def);
-                    void queryClient.invalidateQueries();
-                  }}
-                  style={{ flex: 1 }}
-                />
-                <AppButton
-                  title="Salvar URL"
-                  variant="secondary"
-                  onPress={() => void handleSaveServer()}
-                  style={{ flex: 1 }}
-                />
+        {/* Configuração opcional do backend local disponível apenas em builds de desenvolvimento */}
+        {__DEV__ && (
+          <View style={[styles.card, { marginTop: spacing.lg }]}>
+            <Pressable
+              onPress={() => setShowServerConfig((prev) => !prev)}
+              style={styles.serverToggle}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Server size={18} color={colors.accent} />
+                <Text style={styles.serverTitle}>Conexão com o Servidor (Dev)</Text>
               </View>
-            </View>
-          )}
-        </View>
+              <Text style={styles.serverLink}>{showServerConfig ? 'Ocultar' : 'Ajustar'}</Text>
+            </Pressable>
+
+            <Text style={styles.serverCurrent}>Atual: {getApiBaseUrl()}</Text>
+
+            {showServerConfig && (
+              <View style={{ marginTop: spacing.md }}>
+                <Text style={styles.label}>
+                  URL da API (use o IP do seu PC na rede Wi-Fi no celular físico)
+                </Text>
+                <TextInput
+                  value={apiUrlInput}
+                  onChangeText={setApiUrlInput}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder="http://192.168.0.15:8080/api"
+                  placeholderTextColor={colors.textSubtle}
+                  style={styles.input}
+                />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <AppButton
+                    title="Padrão Automático"
+                    variant="ghost"
+                    onPress={async () => {
+                      await logout();
+                      const def = await setCustomApiBaseUrl(null);
+                      setApiUrlInput(def);
+                      queryClient.clear();
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <AppButton
+                    title="Salvar URL"
+                    variant="secondary"
+                    onPress={() => void handleSaveServer()}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </View>
+            )}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

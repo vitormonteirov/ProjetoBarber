@@ -120,6 +120,9 @@ export default function AgendaOperacionalScreen() {
     mutationFn: () => {
       if (!selectedItem) throw new Error('Agendamento inválido.');
       const parsed = valorPago.trim() !== '' ? Number(valorPago.replace(',', '.')) : null;
+      if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0)) {
+        throw new Error('Informe um valor pago válido (maior ou igual a zero).');
+      }
       return barbeiroApi.concluirAtendimento(selectedItem.id, {
         valorPago: parsed,
         formaPagamento,
@@ -383,7 +386,15 @@ export default function AgendaOperacionalScreen() {
 
                         {waUrl && (
                           <Pressable
-                            onPress={() => void Linking.openURL(waUrl)}
+                            onPress={() => {
+                              if (!waUrl.startsWith('https://wa.me/')) return;
+                              void Linking.openURL(waUrl).catch(() => {
+                                Alert.alert(
+                                  'WhatsApp indisponível',
+                                  'Não foi possível abrir o WhatsApp neste dispositivo.',
+                                );
+                              });
+                            }}
                             style={styles.waBtn}
                             accessibilityLabel={`Enviar lembrete no WhatsApp para ${clienteNome}`}
                           >

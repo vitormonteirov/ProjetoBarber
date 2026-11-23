@@ -72,17 +72,17 @@ export async function apiRequest<T>(
     }
 
     const rawText = await response.text();
-    let payload: unknown = null;
+    let payload: unknown = undefined;
     if (rawText) {
       try {
         payload = JSON.parse(rawText);
       } catch {
-        payload = { message: rawText };
+        payload = undefined;
       }
     }
 
     if (!response.ok) {
-      if (response.status === 401 && endpoint !== '/auth/login') {
+      if (response.status === 401 && !endpoint.startsWith('/auth/')) {
         onUnauthorizedHandler?.();
       }
       const message = extractApiErrorMessage(payload, response.status);

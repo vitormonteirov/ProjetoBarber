@@ -9,7 +9,26 @@ function stripTrailingSlash(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
+function validateApiUrl(raw: string, requireHttps: boolean): string {
+  const cleaned = stripTrailingSlash(raw.trim());
+  let parsed: URL;
+  try {
+    parsed = new URL(cleaned);
+  } catch {
+    throw new Error('URL da API inválida. Informe um endereço completo (ex.: https://api.seudominio.com/api).');
+  }
+  if (requireHttps) {
+    if (parsed.protocol !== 'https:') {
+      throw new Error('Em produção, a URL da API deve utilizar obrigatoriamente HTTPS.');
+    }
+  } else if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Protocolo inválido. Use http:// ou https://.');
+  }
+  return cleaned;
+}
+
 function getExpoHostIp(): string | null {
+  if (!__DEV__) return null;
   const hostUri =
     Constants.expoConfig?.hostUri ??
     (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
@@ -24,7 +43,13 @@ function getExpoHostIp(): string | null {
 export function getDefaultApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (envUrl) {
-    return stripTrailingSlash(envUrl);
+    return validateApiUrl(envUrl, !__DEV__);
+  }
+
+  if (!__DEV__) {
+    throw new Error(
+      'EXPO_PUBLIC_API_URL (HTTPS) não configurada para o build de produção.',
+    );
   }
 
   const expoHost = getExpoHostIp();
@@ -39,29 +64,40 @@ export function getDefaultApiBaseUrl(): string {
 }
 
 export function getApiBaseUrl(): string {
-  return runtimeApiOverride || getDefaultApiBaseUrl();
+  if (__DEV__ && runtimeApiOverride) {
+    return runtimeApiOverride;
+  }
+  return getDefaultApiBaseUrl();
 }
 
 export async function hydrateApiOverride(): Promise<string> {
-  if (Platform.OS === 'web') return getApiBaseUrl();
+  if (!__DEV__ || Platform.OS === 'web') {
+    runtimeApiOverride = null;
+    return getApiBaseUrl();
+  }
   try {
     const saved = await SecureStore.getItemAsync(CUSTOM_API_KEY);
     if (saved && saved.trim()) {
-      runtimeApiOverride = stripTrailingSlash(saved.trim());
+      runtimeApiOverride = validateApiUrl(saved, false);
     }
   } catch {
-    // ignora falha de leitura
+    runtimeApiOverride = null;
   }
   return getApiBaseUrl();
 }
 
 export async function setCustomApiBaseUrl(url: string | null): Promise<string> {
-  const clean = url?.trim() ? stripTrailingSlash(url.trim()) : null;
+  if (!__DEV__) {
+    throw new Error('A alteração manual de servidor está desabilitada em builds de produção.');
+  }
+  const clean = url?.trim() ? validateApiUrl(url, false) : null;
   runtimeApiOverride = clean;
   if (Platform.OS !== 'web') {
     try {
       if (clean) {
-        await SecureStore.setItemAsync(CUSTOM_API_KEY, clean);
+        await SecureStore.setItemAsync(CUSTOM_API_KEY, clean, {
+          keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+        });
       } else {
         await SecureStore.deleteItemAsync(CUSTOM_API_KEY);
       }

@@ -29,6 +29,12 @@ export const authApi = {
       method: 'POST',
       body: dto,
     }),
+
+  logout: () =>
+    apiRequest<void>('/auth/logout', {
+      method: 'POST',
+      timeoutMs: 4000,
+    }),
 };
 
 export const catalogoApi = {

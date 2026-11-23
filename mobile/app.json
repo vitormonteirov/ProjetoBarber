@@ -9,9 +9,12 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#080A0F",
     "ios": {
+      "bundleIdentifier": "br.com.tenoriosbarber.app",
       "supportsTablet": true
     },
     "android": {
+      "package": "br.com.tenoriosbarber.app",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#080A0F",
         "foregroundImage": "./assets/android-icon-foreground.png",

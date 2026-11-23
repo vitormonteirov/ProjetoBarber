@@ -1,13 +1,40 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { LoginDTO, LoginResponseDTO, RegistroDTO, Role, SessionUser } from '@shared/types/api';
-import { registerUnauthorizedHandler, setAuthTokenMemory } from '@/lib/api/client';
+import {
+  getAuthTokenMemory,
+  registerUnauthorizedHandler,
+  setAuthTokenMemory,
+} from '@/lib/api/client';
 import { hydrateApiOverride } from '@/lib/api/config';
 import { authApi } from '@/lib/api/endpoints';
 
 const TOKEN_KEY = 'pb_jwt_token';
 const USER_KEY = 'pb_session_user';
+const SECURE_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
+
+const VALID_ROLES: ReadonlySet<string> = new Set<Role>([
+  'ROLE_CLIENTE',
+  'ROLE_BARBEIRO',
+  'ROLE_GESTOR',
+]);
+
+function isValidSessionUser(value: unknown): value is SessionUser {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === 'number' &&
+    Number.isFinite(candidate.id) &&
+    typeof candidate.nome === 'string' &&
+    typeof candidate.email === 'string' &&
+    typeof candidate.role === 'string' &&
+    VALID_ROLES.has(candidate.role)
+  );
+}
 
 interface AuthContextValue {
   user: SessionUser | null;
@@ -24,7 +51,7 @@ async function storageSet(key: string, value: string) {
     window.sessionStorage.setItem(key, value);
     return;
   }
-  await SecureStore.setItemAsync(key, value);
+  await SecureStore.setItemAsync(key, value, SECURE_STORE_OPTIONS);
 }
 
 async function storageGet(key: string): Promise<string | null> {
@@ -58,31 +85,47 @@ export function getRoleLabel(role: Role): string {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
 
-  const persistSession = useCallback(async (res: LoginResponseDTO) => {
-    const sessionUser = toSessionUser(res);
-    setAuthTokenMemory(res.token);
-    setUser(sessionUser);
-    await Promise.all([
-      storageSet(TOKEN_KEY, res.token),
-      storageSet(USER_KEY, JSON.stringify(sessionUser)),
-    ]);
-    return sessionUser;
-  }, []);
+  const persistSession = useCallback(
+    async (res: LoginResponseDTO) => {
+      const sessionUser = toSessionUser(res);
+      queryClient.clear();
+      setAuthTokenMemory(res.token);
+      setUser(sessionUser);
+      await Promise.all([
+        storageSet(TOKEN_KEY, res.token),
+        storageSet(USER_KEY, JSON.stringify(sessionUser)),
+      ]);
+      return sessionUser;
+    },
+    [queryClient],
+  );
 
   const logout = useCallback(async () => {
+    if (getAuthTokenMemory()) {
+      try {
+        await authApi.logout();
+      } catch {
+        // best-effort: revoga no servidor quando online
+      }
+    }
     setAuthTokenMemory(null);
     setUser(null);
+    queryClient.clear();
     await Promise.all([storageRemove(TOKEN_KEY), storageRemove(USER_KEY)]);
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     registerUnauthorizedHandler(() => {
-      void logout();
+      setAuthTokenMemory(null);
+      setUser(null);
+      queryClient.clear();
+      void Promise.all([storageRemove(TOKEN_KEY), storageRemove(USER_KEY)]);
     });
-  }, [logout]);
+  }, [queryClient]);
 
   useEffect(() => {
     let active = true;
@@ -94,12 +137,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           storageGet(USER_KEY),
         ]);
         if (active && savedToken && savedUserRaw) {
-          const parsed = JSON.parse(savedUserRaw) as SessionUser;
-          setAuthTokenMemory(savedToken);
-          setUser(parsed);
+          const parsed: unknown = JSON.parse(savedUserRaw);
+          if (isValidSessionUser(parsed)) {
+            setAuthTokenMemory(savedToken);
+            setUser(parsed);
+          } else {
+            await Promise.all([storageRemove(TOKEN_KEY), storageRemove(USER_KEY)]);
+          }
         }
       } catch {
-        // sessão inválida ignorada
+        await Promise.all([storageRemove(TOKEN_KEY), storageRemove(USER_KEY)]);
       } finally {
         if (active) setIsHydrated(true);
       }
