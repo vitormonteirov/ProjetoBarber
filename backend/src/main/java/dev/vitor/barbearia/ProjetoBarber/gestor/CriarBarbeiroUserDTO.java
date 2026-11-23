@@ -11,17 +11,20 @@ import java.time.LocalTime;
 
 public record CriarBarbeiroUserDTO(
     @NotBlank(message = "O nome é obrigatório.")
+    @Size(max = 120, message = "O nome deve ter no máximo 120 caracteres.")
     String nome,
 
     @NotBlank(message = "O e-mail é obrigatório.")
     @Email(message = "Formato de e-mail inválido.")
+    @Size(max = 180, message = "O e-mail deve ter no máximo 180 caracteres.")
     String email,
 
     @NotBlank(message = "A senha inicial é obrigatória.")
-    @Size(min = 6, message = "A senha deve conter pelo menos 6 caracteres.")
+    @Size(min = 6, max = 72, message = "A senha deve conter entre 6 e 72 caracteres.")
     String senha,
 
     @NotBlank(message = "O telefone é obrigatório.")
+    @Size(min = 10, max = 20, message = "O telefone deve ter entre 10 e 20 caracteres.")
     String telefone,
 
     @DecimalMin(value = "0.00", message = "O percentual de comissão não pode ser menor que 0%.")

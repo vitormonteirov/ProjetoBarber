@@ -33,8 +33,11 @@ public class BarbeiroController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<BarbeiroPublicoResponseDTO> buscarPorId(@PathVariable Long id) {
+    public ResponseEntity<BarbeiroPublicoResponseDTO> buscarPorId(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails) {
         return barbeiroService.buscarPorId(id)
+                .filter(b -> Boolean.TRUE.equals(b.getAtivo()) || SecurityUtils.isGestor(userDetails))
                 .map(barbeiroMapper::toPublicoResponseDTO)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());

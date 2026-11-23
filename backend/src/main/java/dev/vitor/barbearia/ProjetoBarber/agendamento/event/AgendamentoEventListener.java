@@ -13,16 +13,16 @@ public class AgendamentoEventListener {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAgendamentoCriado(AgendamentoCriadoEvent event) {
-        log.info("[ASYNC EVENT] Agendamento #{} criado com sucesso para {} com barbeiro {} em {}. Processando pós-venda/notificações.",
-                event.getAgendamentoId(), event.getClienteNome(), event.getBarbeiroNome(), event.getDataHora());
+        log.info("[ASYNC EVENT] Agendamento #{} criado para {}. Processando pós-venda/notificações.",
+                event.getAgendamentoId(), event.getDataHora());
         // Desacoplamento assíncrono pronto para gateways de email, SMS ou WhatsApp
     }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAgendamentoCancelado(AgendamentoCanceladoEvent event) {
-        log.info("[ASYNC EVENT] Agendamento #{} cancelado para {}. Barbeiro: {}. Motivo/Nota: {}.",
-                event.getAgendamentoId(), event.getClienteNome(), event.getBarbeiroNome(), event.getNotaAlteracao());
+        log.info("[ASYNC EVENT] Agendamento #{} cancelado (dataHora={}).",
+                event.getAgendamentoId(), event.getDataHora());
         // Desacoplamento assíncrono pronto para disparos de cancelamento
     }
 }

@@ -1,6 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.config;
 
 import dev.vitor.barbearia.ProjetoBarber.usuario.Role;
+import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioModel;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,10 @@ import org.springframework.core.env.Profiles;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Set;
 
 @Configuration
@@ -20,20 +25,27 @@ import java.util.Set;
 @Slf4j
 public class DataInitializer implements CommandLineRunner {
 
-    static final Set<String> KNOWN_INSECURE_JWT_SECRETS = Set.of(
-            "fQUKXewf8e6NeK8Hx4+YQ4mdJ7OEu5cCSqtLbR6Xm0cIUs8VjvfmajbibVos8/xv",
-            "projeto-barber-secret-key-super-segura-e-forte-para-jwt-token-hmac-sha-256",
-            "dev-only-local-jwt-secret-change-me-32bytes-minimum",
-            "GereUmaChaveAleatoriaDe384BitsComOpenSSLBase64Aqui=="
+    /**
+     * Hashes SHA-256 de segredos JWT legados/padrão que nunca devem ser usados em produção.
+     * Armazenados apenas como digest para evitar manutenção de segredos em texto claro no código.
+     */
+    static final Set<String> KNOWN_INSECURE_JWT_SECRET_SHA256 = Set.of(
+            "5911442068028fce26fcba421c55c04153c11de428d3869c57eacd54c6295b79",
+            "f9a9ff4ae7044b7e2d0b00cabc0b890cd09c7162b904cff56e9818ae80ece498",
+            "f5a183adc7d3722d34e1cc5aa50e9299a5a17639bb400a86bc8e68529457bbe6",
+            "f762381322dcaebc74f09d1f48f2278ea8d2011c91ea79d84dc63281b5af8812"
     );
 
-    static final Set<String> KNOWN_INSECURE_PASSWORDS = Set.of(
-            "GestorBarber@2026!",
-            "gestor123456",
-            "GestorDev@2026!",
-            "SubstituaPelaSenhaForteDoGestor!2026",
-            "ChangeMe_StrongProdPass!2026",
-            "SubstituaPorUmaSenhaForteDeProducao!2026"
+    /**
+     * Hashes SHA-256 de senhas padrão/placeholder conhecidas que nunca devem ser usadas em produção.
+     */
+    static final Set<String> KNOWN_INSECURE_PASSWORD_SHA256 = Set.of(
+            "fbcaa50da4fde00977f7d02016d9f052de0a9e21f33e13cc8ce82528a6adeef9",
+            "c53ac857455e5fa152da4b0c30ec40144e6279e02d982ab8e61fd80c7d4e1737",
+            "d1425b8f230f324064d0f670fd8135ae2b8fa7c0216790597d98f7d8986d0438",
+            "3c0cb05ca65101881928300845a7ff942d0938518613bc1b7716cdc949b4dac3",
+            "718d9a240900caccb43cdaf4cc60d2e2e796f44428dc6fccb8979efb718bec69",
+            "3e584af78e1a6a4846beff7b850b7e06920d63920de571b70c5c2f4ff077c99e"
     );
 
     private final UsuarioRepository usuarioRepository;
@@ -58,6 +70,15 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${api.security.token.secret:}")
     private String jwtSecret;
 
+    @Value("${app.security.ratelimit.trust-forwarded-headers:true}")
+    private boolean trustForwardedHeaders;
+
+    @Value("${app.security.ratelimit.proxy-secret:}")
+    private String internalProxySecret;
+
+    @Value("${app.cors.allowed-origins:}")
+    private String corsAllowedOrigins;
+
     @Override
     public void run(String... args) {
         boolean isProd = environment.acceptsProfiles(Profiles.of("prod"));
@@ -65,16 +86,18 @@ public class DataInitializer implements CommandLineRunner {
 
         validarConfiguracaoSeguranca(isProd, gestorJaExiste);
 
-        if (gestorEmail != null && !gestorEmail.isBlank()
+        String emailNormalizado = SecurityUtils.normalizeEmail(gestorEmail);
+        if (emailNormalizado != null
                 && gestorSenha != null && !gestorSenha.isBlank()
-                && !usuarioRepository.existsByEmail(gestorEmail)) {
+                && !usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
             log.info("Inicializando conta prévia do Gestor.");
             UsuarioModel gestor = UsuarioModel.builder()
                     .nome(gestorNome)
-                    .email(gestorEmail)
+                    .email(emailNormalizado)
                     .senha(passwordEncoder.encode(gestorSenha))
                     .role(Role.ROLE_GESTOR)
                     .ativo(true)
+                    .tokenVersion(0)
                     .build();
             usuarioRepository.save(gestor);
             log.info("Conta do Gestor criada com sucesso!");
@@ -89,7 +112,10 @@ public class DataInitializer implements CommandLineRunner {
                 datasourcePassword,
                 jwtSecret,
                 gestorEmail,
-                gestorSenha
+                gestorSenha,
+                trustForwardedHeaders,
+                internalProxySecret,
+                corsAllowedOrigins
         );
     }
 
@@ -101,6 +127,31 @@ public class DataInitializer implements CommandLineRunner {
             String jwtSecret,
             String gestorEmail,
             String gestorSenha) {
+        validarConfiguracaoSeguranca(
+                isProd,
+                gestorJaExiste,
+                datasourceUrl,
+                datasourcePassword,
+                jwtSecret,
+                gestorEmail,
+                gestorSenha,
+                false,
+                "",
+                "https://tenoriosbarber.com.br"
+        );
+    }
+
+    static void validarConfiguracaoSeguranca(
+            boolean isProd,
+            boolean gestorJaExiste,
+            String datasourceUrl,
+            String datasourcePassword,
+            String jwtSecret,
+            String gestorEmail,
+            String gestorSenha,
+            boolean trustForwardedHeaders,
+            String internalProxySecret,
+            String corsAllowedOrigins) {
 
         if (isProd) {
             if (datasourceUrl == null || !datasourceUrl.startsWith("jdbc:postgresql:")) {
@@ -108,18 +159,18 @@ public class DataInitializer implements CommandLineRunner {
                         "[SECURITY FAIL-FAST] DATABASE_URL inválida no perfil prod. Configure uma URL PostgreSQL (jdbc:postgresql://...).");
             }
             if (datasourcePassword == null || datasourcePassword.isBlank()
-                    || KNOWN_INSECURE_PASSWORDS.contains(datasourcePassword)) {
+                    || isKnownInsecurePassword(datasourcePassword)) {
                 throw new IllegalStateException(
                         "[SECURITY FAIL-FAST] DB_PASSWORD ausente ou igual a senha padrão insegura no perfil prod.");
             }
             if (jwtSecret == null || jwtSecret.isBlank()
                     || jwtSecret.getBytes(StandardCharsets.UTF_8).length < 32
-                    || KNOWN_INSECURE_JWT_SECRETS.contains(jwtSecret)) {
+                    || isKnownInsecureJwtSecret(jwtSecret)) {
                 throw new IllegalStateException(
                         "[SECURITY FAIL-FAST] JWT_SECRET ausente, curto (< 32 bytes) ou igual a chave padrão conhecida no perfil prod.");
             }
             if (gestorSenha != null && !gestorSenha.isBlank()
-                    && (gestorSenha.length() < 8 || KNOWN_INSECURE_PASSWORDS.contains(gestorSenha))) {
+                    && (gestorSenha.length() < 8 || isKnownInsecurePassword(gestorSenha))) {
                 throw new IllegalStateException(
                         "[SECURITY FAIL-FAST] GESTOR_SENHA fraca (< 8 caracteres) ou igual a senha padrão conhecida no perfil prod.");
             }
@@ -127,6 +178,16 @@ public class DataInitializer implements CommandLineRunner {
                     || gestorSenha == null || gestorSenha.isBlank())) {
                 throw new IllegalStateException(
                         "[SECURITY FAIL-FAST] Nenhum Gestor cadastrado e GESTOR_EMAIL/GESTOR_SENHA ausentes no perfil prod.");
+            }
+            if (trustForwardedHeaders && (internalProxySecret == null
+                    || internalProxySecret.getBytes(StandardCharsets.UTF_8).length < 32)) {
+                throw new IllegalStateException(
+                        "[SECURITY FAIL-FAST] INTERNAL_PROXY_SECRET obrigatório (>= 32 bytes) em prod quando trust-forwarded-headers=true.");
+            }
+            if (corsAllowedOrigins == null || corsAllowedOrigins.isBlank()
+                    || hasInsecureProdCorsOrigin(corsAllowedOrigins)) {
+                throw new IllegalStateException(
+                        "[SECURITY FAIL-FAST] CORS_ALLOWED_ORIGINS inválido em prod (não pode ser vazio, '*', nem conter localhost/127.0.0.1).");
             }
             log.info("[SECURITY AUDIT] Verificação estrita de produção concluída sem violações.");
             return;
@@ -137,16 +198,50 @@ public class DataInitializer implements CommandLineRunner {
             alertaDetectado = true;
             log.warn("[SECURITY ALERT - DEV] Banco de dados sem senha (permitido apenas em dev/test).");
         }
-        if (jwtSecret != null && KNOWN_INSECURE_JWT_SECRETS.contains(jwtSecret)) {
+        if (jwtSecret != null && isKnownInsecureJwtSecret(jwtSecret)) {
             alertaDetectado = true;
             log.warn("[SECURITY ALERT - DEV] Chave JWT de desenvolvimento em uso (proibida em prod).");
         }
-        if (gestorSenha != null && KNOWN_INSECURE_PASSWORDS.contains(gestorSenha)) {
+        if (gestorSenha != null && isKnownInsecurePassword(gestorSenha)) {
             alertaDetectado = true;
             log.warn("[SECURITY ALERT - DEV] Senha de Gestor de desenvolvimento em uso (proibida em prod).");
         }
         if (!alertaDetectado) {
             log.info("[SECURITY AUDIT] Verificação de configuração concluída sem alertas.");
+        }
+    }
+
+    static boolean isKnownInsecureJwtSecret(String value) {
+        return value != null && KNOWN_INSECURE_JWT_SECRET_SHA256.contains(sha256Hex(value));
+    }
+
+    static boolean isKnownInsecurePassword(String value) {
+        return value != null && KNOWN_INSECURE_PASSWORD_SHA256.contains(sha256Hex(value));
+    }
+
+    static boolean hasInsecureProdCorsOrigin(String origins) {
+        for (String raw : origins.split(",")) {
+            String origin = raw.trim().toLowerCase(Locale.ROOT);
+            if (origin.isEmpty()) {
+                continue;
+            }
+            if (origin.equals("*")
+                    || origin.contains("localhost")
+                    || origin.contains("127.0.0.1")
+                    || !origin.startsWith("https://")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static String sha256Hex(String input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Algoritmo SHA-256 indisponível na JVM.", e);
         }
     }
 }

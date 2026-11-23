@@ -2,6 +2,7 @@ package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -9,11 +10,11 @@ public record AgendamentoDTO(
     Long clienteId,
     @NotNull(message = "O ID do barbeiro é obrigatório.") Long barbeiroId,
     Long servicoId,
-    List<Long> servicoIds,
+    @Size(max = 10, message = "Selecione no máximo 10 serviços por agendamento.") List<Long> servicoIds,
     @NotNull(message = "A data e hora do agendamento são obrigatórias.")
     @Future(message = "O agendamento deve ser para um horário no futuro.") LocalDateTime dataHora,
-    String nomeNaoUsuario,
-    String telefoneNaoUsuario
+    @Size(max = 120, message = "O nome do cliente avulso deve ter no máximo 120 caracteres.") String nomeNaoUsuario,
+    @Size(max = 20, message = "O telefone do cliente avulso deve ter no máximo 20 caracteres.") String telefoneNaoUsuario
 ) {
     public AgendamentoDTO(
             Long clienteId,

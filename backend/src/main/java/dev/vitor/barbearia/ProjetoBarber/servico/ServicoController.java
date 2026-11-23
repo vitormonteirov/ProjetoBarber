@@ -34,8 +34,11 @@ public class ServicoController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ServicoResponseDTO> buscarPorId(@PathVariable Long id) {
+    public ResponseEntity<ServicoResponseDTO> buscarPorId(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails) {
         return servicoService.buscarPorId(id)
+                .filter(s -> Boolean.TRUE.equals(s.getAtivo()) || SecurityUtils.isGestor(userDetails))
                 .map(servicoMapper::toResponseDTO)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());

@@ -5,9 +5,10 @@ import jakarta.validation.constraints.Size;
 
 public record AlterarSenhaDTO(
         @NotBlank(message = "A senha atual é obrigatória.")
+        @Size(max = 72, message = "A senha atual deve conter no máximo 72 caracteres.")
         String senhaAtual,
 
         @NotBlank(message = "A nova senha é obrigatória.")
-        @Size(min = 6, message = "A nova senha deve conter pelo menos 6 caracteres.")
+        @Size(min = 6, max = 72, message = "A nova senha deve conter entre 6 e 72 caracteres.")
         String novaSenha
 ) {}

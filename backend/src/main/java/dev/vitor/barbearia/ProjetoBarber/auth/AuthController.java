@@ -50,4 +50,13 @@ public class AuthController {
         authService.alterarSenha(userDetails.getUsername(), dto);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            throw new AccessDeniedException("Usuário não autenticado.");
+        }
+        authService.revogarSessoes(userDetails.getUsername());
+        return ResponseEntity.noContent().build();
+    }
 }

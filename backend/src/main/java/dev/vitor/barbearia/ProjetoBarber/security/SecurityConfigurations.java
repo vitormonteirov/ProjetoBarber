@@ -1,13 +1,18 @@
 package dev.vitor.barbearia.ProjetoBarber.security;
 
+import dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -25,6 +30,11 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 @Configuration
 @EnableWebSecurity
@@ -32,6 +42,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @RequiredArgsConstructor
 public class SecurityConfigurations {
 
+    private final RequestSizeLimitFilter requestSizeLimitFilter;
     private final RateLimitingFilter rateLimitingFilter;
     private final SecurityFilter securityFilter;
     private final UsuarioRepository usuarioRepository;
@@ -50,6 +61,40 @@ public class SecurityConfigurations {
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                            String detail = "Autenticação obrigatória ou token inválido/expirado.";
+                            String corrId = MDC.get(CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
+                            String corrField = corrId != null ? ",\"correlationId\":\"" + corrId + "\"" : "";
+                            response.getWriter().write(String.format(
+                                    "{\"type\":\"https://barber.dev/errors/unauthorized\","
+                                            + "\"title\":\"Não Autenticado\","
+                                            + "\"status\":401,"
+                                            + "\"detail\":\"%s\","
+                                            + "\"message\":\"%s\","
+                                            + "\"timestamp\":\"%s\"%s}",
+                                    detail, detail, Instant.now().toString(), corrField));
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                            String detail = "Acesso negado: você não possui permissão para realizar esta operação.";
+                            String corrId = MDC.get(CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
+                            String corrField = corrId != null ? ",\"correlationId\":\"" + corrId + "\"" : "";
+                            response.getWriter().write(String.format(
+                                    "{\"type\":\"https://barber.dev/errors/access-denied\","
+                                            + "\"title\":\"Acesso Negado\","
+                                            + "\"status\":403,"
+                                            + "\"detail\":\"%s\","
+                                            + "\"message\":\"%s\","
+                                            + "\"timestamp\":\"%s\"%s}",
+                                    detail, detail, Instant.now().toString(), corrField));
+                        })
+                )
                 .authorizeHttpRequests(req -> {
                     // Documentação OpenAPI / Swagger UI: desabilitada por padrão fora do perfil dev; se ativada em prod, restrita ao Gestor
                     if (swaggerUiEnabled || apiDocsEnabled) {
@@ -62,8 +107,8 @@ public class SecurityConfigurations {
                         req.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").denyAll();
                     }
 
-                    // Observabilidade (Healthcheck / Liveness / Readiness liberados para Docker/Proxy; demais endpoints restritos ao Gestor)
-                    req.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll();
+                    // Observabilidade (apenas probes /actuator/health liberados para Docker/Proxy; info e metrics restritos ao Gestor)
+                    req.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll();
                     req.requestMatchers("/actuator/**").hasRole("GESTOR");
 
                     // Autenticação e Registro Públicos
@@ -98,10 +143,39 @@ public class SecurityConfigurations {
                 .headers(headers -> {
                     headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::deny);
                     headers.contentTypeOptions(Customizer.withDefaults());
+                    headers.cacheControl(Customizer.withDefaults());
+                    headers.referrerPolicy(referrer -> referrer
+                            .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN));
+                    headers.addHeaderWriter(new StaticHeadersWriter(
+                            "Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"));
+                    headers.contentSecurityPolicy(csp -> csp
+                            .policyDirectives("default-src 'none'; frame-ancestors 'none'"));
                 })
+                .addFilterBefore(requestSizeLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(securityFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<RequestSizeLimitFilter> requestSizeLimitFilterRegistration(RequestSizeLimitFilter filter) {
+        FilterRegistrationBean<RequestSizeLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<RateLimitingFilter> rateLimitingFilterRegistration(RateLimitingFilter filter) {
+        FilterRegistrationBean<RateLimitingFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<SecurityFilter> securityFilterRegistration(SecurityFilter filter) {
+        FilterRegistrationBean<SecurityFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean

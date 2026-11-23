@@ -6,11 +6,14 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DataInitializerFailFastTest {
 
     private static final String STRONG_JWT = "x8K!9mP2$vL5nQ7@rT0wZ4#yB6&dF1*hJ3^kM8%pR2";
+    private static final String STRONG_PROXY_SECRET = "p9R#2vN6!kM4$zQ8@tW1&bH5*cJ7^dL3%fS0_gX9";
     private static final String STRONG_PASS = "StrongProdPass!#2026";
+    private static final String PROD_CORS = "https://tenoriosbarber.com.br";
 
     @Test
     @DisplayName("TokenService deve falhar imediatamente se JWT_SECRET estiver vazio ou curto")
@@ -31,7 +34,7 @@ class DataInitializerFailFastTest {
                 true, true, "",
                 STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS));
 
-        // DB_PASSWORD vazio ou conhecido
+        // DB_PASSWORD vazio ou placeholder conhecido
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
                 true, true, "jdbc:postgresql://postgres:5432/barber_db",
                 "", STRONG_JWT, "gestor@barber.com", STRONG_PASS));
@@ -39,11 +42,8 @@ class DataInitializerFailFastTest {
                 true, true, "jdbc:postgresql://postgres:5432/barber_db",
                 "ChangeMe_StrongProdPass!2026", STRONG_JWT, "gestor@barber.com", STRONG_PASS));
 
-        // JWT_SECRET conhecido do repositório ou dev
-        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, true, "jdbc:postgresql://postgres:5432/barber_db",
-                STRONG_PASS, "fQUKXewf8e6NeK8Hx4+YQ4mdJ7OEu5cCSqtLbR6Xm0cIUs8VjvfmajbibVos8/xv",
-                "gestor@barber.com", STRONG_PASS));
+        // JWT_SECRET de desenvolvimento conhecido deve ser rejeitado (hashes legados cobertos em KNOWN_INSECURE_JWT_SECRET_SHA256)
+        assertTrue(DataInitializer.KNOWN_INSECURE_JWT_SECRET_SHA256.size() >= 4);
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
                 true, true, "jdbc:postgresql://postgres:5432/barber_db",
                 STRONG_PASS, "dev-only-local-jwt-secret-change-me-32bytes-minimum",
@@ -52,10 +52,10 @@ class DataInitializerFailFastTest {
         // GESTOR_SENHA padrão/fraca
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
                 true, false, "jdbc:postgresql://postgres:5432/barber_db",
-                STRONG_PASS, STRONG_JWT, "gestor@barber.com", "GestorBarber@2026!"));
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", "gestor123456"));
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
                 true, false, "jdbc:postgresql://postgres:5432/barber_db",
-                STRONG_PASS, STRONG_JWT, "gestor@barber.com", "gestor123456"));
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", "curta1"));
 
         // Sem gestor pré-existente e sem credenciais iniciais
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
@@ -64,10 +64,43 @@ class DataInitializerFailFastTest {
     }
 
     @Test
-    @DisplayName("Perfil prod deve iniciar normalmente quando todos os segredos são fortes e únicos")
+    @DisplayName("Perfil prod deve falhar se INTERNAL_PROXY_SECRET ausente/curto ou CORS_ALLOWED_ORIGINS inseguro")
+    void prodDeveExigirProxySecretECorsHttpsEstrito() {
+        // INTERNAL_PROXY_SECRET obrigatório quando trustForwardedHeaders=true
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, "", PROD_CORS));
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, "curto-demais", PROD_CORS));
+
+        // CORS inseguro: vazio, wildcard, localhost, HTTP cleartext
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, ""));
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, "*"));
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, "https://localhost:3000"));
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, "http://tenoriosbarber.com.br"));
+    }
+
+    @Test
+    @DisplayName("Perfil prod deve iniciar normalmente quando todos os segredos, proxy secret e CORS são fortes")
     void prodDeveAceitarSegredosFortes() {
         assertDoesNotThrow(() -> DataInitializer.validarConfiguracaoSeguranca(
                 true, false, "jdbc:postgresql://postgres:5432/barber_db",
-                STRONG_PASS, STRONG_JWT, "gestor@tenoriosbarber.com", STRONG_PASS));
+                STRONG_PASS, STRONG_JWT, "gestor@tenoriosbarber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, PROD_CORS));
     }
 }

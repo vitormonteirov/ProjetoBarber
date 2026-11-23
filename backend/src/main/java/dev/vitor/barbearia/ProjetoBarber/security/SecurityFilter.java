@@ -44,12 +44,16 @@ public class SecurityFilter extends OncePerRequestFilter {
         String token = recuperarToken(request);
 
         if (token != null) {
-            String email = tokenService.validarToken(token);
-            if (email != null) {
+            TokenService.TokenPayload payload = tokenService.validarTokenComPayload(token);
+            if (payload != null) {
+                String email = payload.email();
                 String normalizedEmail = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(email);
                 UsuarioModel usuario = usuarioRepository.findByEmailIgnoreCase(normalizedEmail != null ? normalizedEmail : email).orElse(null);
 
-                if (usuario == null || !usuario.isEnabled() || !isPerfilVinculadoAtivo(usuario)) {
+                if (usuario == null
+                        || !usuario.isEnabled()
+                        || !isPerfilVinculadoAtivo(usuario)
+                        || payload.tokenVersion() != usuario.getTokenVersionSeguro()) {
                     log.warn("[SECURITY FILTER] Bloqueio imediato de token pertencente a usuário inativo/revogado: {}",
                             dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.maskEmail(email));
                     SecurityContextHolder.clearContext();

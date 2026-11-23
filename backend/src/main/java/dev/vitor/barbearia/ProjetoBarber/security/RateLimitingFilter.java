@@ -88,8 +88,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String key = bucketType + ":" + clientIp;
 
         long now = System.currentTimeMillis();
-        if (counters.size() > MAX_TRACKED_IPS) {
+        if (counters.size() >= MAX_TRACKED_IPS && !counters.containsKey(key)) {
             evictExpiredEntries(now);
+            if (counters.size() >= MAX_TRACKED_IPS) {
+                evictOverflowEntries();
+            }
         }
 
         WindowCounter counter = counters.compute(key, (k, existing) -> {
@@ -118,6 +121,10 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                     ? "Muitas tentativas de autenticação em curto período. Aguarde " + retryAfterSeconds + " segundos antes de tentar novamente."
                     : "Limite de requisições excedido para proteção contra sobrecarga. Tente novamente em " + retryAfterSeconds + " segundos.";
 
+            String correlationId = org.slf4j.MDC.get(
+                    dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
+            String corrField = correlationId != null ? ",\"correlationId\":\"" + correlationId + "\"" : "";
+
             String body = String.format(
                     "{\"type\":\"https://barber.dev/errors/too-many-requests\","
                             + "\"title\":\"Muitas Requisições (Rate Limit)\","
@@ -125,8 +132,8 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                             + "\"detail\":\"%s\","
                             + "\"message\":\"%s\","
                             + "\"retryAfterSeconds\":%d,"
-                            + "\"timestamp\":\"%s\"}",
-                    detail, detail, retryAfterSeconds, Instant.now().toString());
+                            + "\"timestamp\":\"%s\"%s}",
+                    detail, detail, retryAfterSeconds, Instant.now().toString(), corrField);
             response.getWriter().write(body);
             return;
         }
@@ -140,6 +147,16 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private void evictExpiredEntries(long now) {
         counters.entrySet().removeIf(e -> (now - e.getValue().windowStartMs) >= WINDOW_MS);
+    }
+
+    private void evictOverflowEntries() {
+        int toRemove = Math.max(1, MAX_TRACKED_IPS / 10);
+        var iterator = counters.entrySet().iterator();
+        while (iterator.hasNext() && toRemove > 0) {
+            iterator.next();
+            iterator.remove();
+            toRemove--;
+        }
     }
 
     String resolveClientIp(HttpServletRequest request) {
