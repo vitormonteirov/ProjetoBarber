@@ -55,7 +55,7 @@ public class BloqueioAgendaService {
             return bloqueioRepository.findByDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(inicioHoje);
         }
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
-        return bloqueioRepository.findByBarbeiroEmailAndDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(
+        return bloqueioRepository.findByBarbeiroEmailIgnoreCaseAndDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(
                 emailNormalizado != null ? emailNormalizado : emailSolicitante, inicioHoje);
     }
 

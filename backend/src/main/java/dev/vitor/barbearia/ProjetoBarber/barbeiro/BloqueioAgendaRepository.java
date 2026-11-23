@@ -43,7 +43,7 @@ public interface BloqueioAgendaRepository extends JpaRepository<BloqueioAgendaMo
             @Param("fimDia") LocalDateTime fimDia);
 
     @EntityGraph(attributePaths = {"barbeiro"})
-    List<BloqueioAgendaModel> findByBarbeiroEmailAndDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(
+    List<BloqueioAgendaModel> findByBarbeiroEmailIgnoreCaseAndDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(
             String email, LocalDateTime aPartirDe);
 
     @EntityGraph(attributePaths = {"barbeiro"})

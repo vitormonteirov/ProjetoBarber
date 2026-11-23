@@ -98,17 +98,27 @@ public class ClienteService {
                 }
             }
 
-            cliente.setNome(dto.nome().trim());
+            String nomeNormalizado = dto.nome().trim();
+            cliente.setNome(nomeNormalizado);
             cliente.setTelefone(dto.telefone().trim());
             cliente.setEmail(emailNovo);
             ClienteModel salvo = clienteRepository.save(cliente);
 
-            if (emailAnterior != null && trocouEmail && emailNovo != null) {
+            if (emailAnterior != null) {
                 usuarioRepository.findByEmailIgnoreCase(emailAnterior).ifPresent(usuario -> {
-                    usuario.setEmail(emailNovo);
-                    usuario.setNome(dto.nome().trim());
-                    usuario.incrementarTokenVersion();
-                    usuarioRepository.save(usuario);
+                    boolean alterouUsuario = false;
+                    if (!nomeNormalizado.equals(usuario.getNome())) {
+                        usuario.setNome(nomeNormalizado);
+                        alterouUsuario = true;
+                    }
+                    if (trocouEmail && emailNovo != null) {
+                        usuario.setEmail(emailNovo);
+                        usuario.incrementarTokenVersion();
+                        alterouUsuario = true;
+                    }
+                    if (alterouUsuario) {
+                        usuarioRepository.save(usuario);
+                    }
                 });
             }
             return salvo;
