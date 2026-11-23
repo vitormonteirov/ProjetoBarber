@@ -7,6 +7,7 @@ import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroRepository;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseDTO;
+import dev.vitor.barbearia.ProjetoBarber.historico.FormaPagamento;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoDTO;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoModel;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoRepository;

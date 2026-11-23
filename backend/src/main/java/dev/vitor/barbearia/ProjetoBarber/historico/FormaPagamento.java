@@ -1,4 +1,4 @@
-package dev.vitor.barbearia.ProjetoBarber.agendamento;
+package dev.vitor.barbearia.ProjetoBarber.historico;
 
 public enum FormaPagamento {
     DINHEIRO,

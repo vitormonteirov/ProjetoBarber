@@ -1,12 +1,9 @@
 package dev.vitor.barbearia.ProjetoBarber.barbeiro;
 
-import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoModel;
 import jakarta.persistence.*;
 import lombok.*;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.math.BigDecimal;
 import java.time.LocalTime;
-import java.util.List;
 
 @Entity
 @Table(name = "barbeiro")
@@ -53,11 +50,6 @@ public class BarbeiroModel {
     @Builder.Default
     @Column(name = "horario_fim_pausa")
     private LocalTime horarioFimPausa = PAUSA_FIM_PADRAO;
-
-    @OneToMany(mappedBy = "barbeiro")
-    @ToString.Exclude
-    @JsonIgnore
-    private List<AgendamentoModel> agendamentos;
 
     public static final BigDecimal PERCENTUAL_COMISSAO_PADRAO = new BigDecimal("50.00");
     public static final LocalTime EXPEDIENTE_INICIO_PADRAO = LocalTime.of(8, 0);

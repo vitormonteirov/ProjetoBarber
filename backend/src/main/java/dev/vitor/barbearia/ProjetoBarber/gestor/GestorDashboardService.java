@@ -1,7 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.gestor;
 
 import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoRepository;
-import dev.vitor.barbearia.ProjetoBarber.agendamento.FormaPagamento;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.StatusAgendamento;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroRepository;
@@ -11,6 +10,7 @@ import dev.vitor.barbearia.ProjetoBarber.gestor.RelatorioPeriodoDTO.*;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseDTO;
+import dev.vitor.barbearia.ProjetoBarber.historico.FormaPagamento;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

@@ -1,4 +1,4 @@
-package dev.vitor.barbearia.ProjetoBarber.barbeiro;
+package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
 import jakarta.validation.constraints.NotBlank;
 

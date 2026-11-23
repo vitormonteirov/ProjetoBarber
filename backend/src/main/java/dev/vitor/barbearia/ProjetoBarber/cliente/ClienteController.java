@@ -21,15 +21,6 @@ public class ClienteController {
     private final ClienteService clienteService;
     private final ClienteMapper clienteMapper;
 
-    @GetMapping("/me/fidelidade")
-    @PreAuthorize("hasAnyRole('CLIENTE', 'GESTOR')")
-    public ResponseEntity<FidelidadeClienteDTO> minhaFidelidade(@AuthenticationPrincipal UserDetails userDetails) {
-        if (userDetails == null) {
-            throw new AccessDeniedException("Usuário não autenticado.");
-        }
-        return ResponseEntity.ok(clienteService.obterFidelidadePorEmail(userDetails.getUsername()));
-    }
-
     @GetMapping
     @PreAuthorize("hasRole('GESTOR')")
     public ResponseEntity<Page<ClienteResponseDTO>> listar(

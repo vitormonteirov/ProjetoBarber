@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import dev.vitor.barbearia.ProjetoBarber.historico.FormaPagamento;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;

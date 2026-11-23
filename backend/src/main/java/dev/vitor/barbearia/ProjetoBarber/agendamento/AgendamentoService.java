@@ -2,22 +2,21 @@ package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
 import dev.vitor.barbearia.ProjetoBarber.agendamento.event.AgendamentoCanceladoEvent;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.event.AgendamentoCriadoEvent;
-import dev.vitor.barbearia.ProjetoBarber.barbeiro.AlterarHorarioDTO;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BloqueioAgendaModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BloqueioAgendaRepository;
-import dev.vitor.barbearia.ProjetoBarber.barbeiro.CancelarAgendamentoBarbeiroDTO;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteModel;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
+import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadeClienteDTO;
+import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadePolicy;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoModel;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -52,6 +51,19 @@ public class AgendamentoService {
     private final AtendimentoHistoricoRepository historicoRepository;
     private final BloqueioAgendaRepository bloqueioAgendaRepository;
     private final AgendamentoMapper agendamentoMapper;
+    private final FidelidadePolicy fidelidadePolicy;
+
+    @Transactional(readOnly = true)
+    public FidelidadeClienteDTO obterFidelidadePorEmail(String email) {
+        FidelidadePolicy policy = fidelidadePolicy != null ? fidelidadePolicy : new FidelidadePolicy();
+        ClienteModel cliente = clienteService.buscarPorEmail(email).orElse(null);
+        if (cliente == null) {
+            return policy.construirResumo(null, email, 0L, 0L);
+        }
+        long concluidos = historicoRepository.countByClienteId(cliente.getId());
+        long faltas = agendamentoRepository.countByClienteIdAndStatus(cliente.getId(), StatusAgendamento.NAO_COMPARECEU);
+        return policy.construirResumo(cliente.getId(), cliente.getNome(), concluidos, faltas);
+    }
 
     @Transactional(readOnly = true)
     public Page<AgendamentoModel> listarTodos(Pageable pageable) {
@@ -262,7 +274,7 @@ public class AgendamentoService {
                 .build();
 
         AgendamentoModel salvo = agendamentoRepository.save(agendamento);
-        eventPublisher.publishEvent(new AgendamentoCriadoEvent(salvo));
+        eventPublisher.publishEvent(criarEventoCriacao(salvo));
         return salvo;
     }
 
@@ -301,7 +313,7 @@ public class AgendamentoService {
 
         agendamento.setStatus(StatusAgendamento.CANCELADO);
         AgendamentoModel salvo = agendamentoRepository.save(agendamento);
-        eventPublisher.publishEvent(new AgendamentoCanceladoEvent(salvo));
+        eventPublisher.publishEvent(criarEventoCancelamento(salvo));
         return salvo;
     }
 
@@ -374,8 +386,35 @@ public class AgendamentoService {
         agendamento.setNotaAlteracao("Cancelado pelo " + papel + ". Motivo: " + dto.motivo());
 
         AgendamentoModel salvo = agendamentoRepository.save(agendamento);
-        eventPublisher.publishEvent(new AgendamentoCanceladoEvent(salvo));
+        eventPublisher.publishEvent(criarEventoCancelamento(salvo));
         return salvo;
+    }
+
+    private AgendamentoCriadoEvent criarEventoCriacao(AgendamentoModel model) {
+        return new AgendamentoCriadoEvent(
+                model.getId(),
+                model.getCliente() != null ? model.getCliente().getId() : null,
+                model.getCliente() != null ? model.getCliente().getNome() : model.getNomeNaoUsuario(),
+                model.getCliente() != null ? model.getCliente().getEmail() : null,
+                model.getBarbeiro().getId(),
+                model.getBarbeiro().getNome(),
+                model.getServico() != null ? model.getServico().getNome() : null,
+                model.getDataHora(),
+                model.getDataHoraFim(),
+                model.getPreco(),
+                model.getCliente() == null
+        );
+    }
+
+    private AgendamentoCanceladoEvent criarEventoCancelamento(AgendamentoModel model) {
+        return new AgendamentoCanceladoEvent(
+                model.getId(),
+                model.getCliente() != null ? model.getCliente().getNome() : model.getNomeNaoUsuario(),
+                model.getCliente() != null ? model.getCliente().getEmail() : null,
+                model.getBarbeiro().getNome(),
+                model.getDataHora(),
+                model.getNotaAlteracao()
+        );
     }
 
     /**

@@ -1,5 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadePolicy;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
@@ -8,7 +10,16 @@ import java.util.Map;
 @Component
 public class AgendamentoMapper {
 
-    public static final int META_SELOS_FIDELIDADE = 10;
+    private final FidelidadePolicy fidelidadePolicy;
+
+    public AgendamentoMapper() {
+        this(new FidelidadePolicy());
+    }
+
+    @Autowired
+    public AgendamentoMapper(FidelidadePolicy fidelidadePolicy) {
+        this.fidelidadePolicy = fidelidadePolicy != null ? fidelidadePolicy : new FidelidadePolicy();
+    }
 
     public AgendamentoResponseDTO toResponseDTO(AgendamentoModel model) {
         return toResponseDTO(model, 0L, 0L);
@@ -33,10 +44,7 @@ public class AgendamentoMapper {
                 ? model.getDuracaoTotalMinutos()
                 : (model.getServico() != null ? model.getServico().getDuracaoMinutos() : 30);
 
-        boolean elegivelFidelidade = !isNaoUsuario
-                && totalConcluidos > 0
-                && (totalConcluidos % META_SELOS_FIDELIDADE == (META_SELOS_FIDELIDADE - 1)
-                    || totalConcluidos % META_SELOS_FIDELIDADE == 0);
+        boolean elegivelFidelidade = fidelidadePolicy.isElegivelProximoDesconto(totalConcluidos, isNaoUsuario);
 
         return new AgendamentoResponseDTO(
             model.getId(),

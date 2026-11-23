@@ -1,6 +1,5 @@
 package dev.vitor.barbearia.ProjetoBarber.historico;
 
-import dev.vitor.barbearia.ProjetoBarber.agendamento.FormaPagamento;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;

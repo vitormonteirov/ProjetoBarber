@@ -1,4 +1,4 @@
-package dev.vitor.barbearia.ProjetoBarber.cliente;
+package dev.vitor.barbearia.ProjetoBarber.fidelidade;
 
 public record FidelidadeClienteDTO(
         Long clienteId,

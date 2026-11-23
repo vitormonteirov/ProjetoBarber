@@ -1,13 +1,14 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
-import dev.vitor.barbearia.ProjetoBarber.barbeiro.AlterarHorarioDTO;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteModel;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
+import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadePolicy;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
+import dev.vitor.barbearia.ProjetoBarber.historico.FormaPagamento;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoModel;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoService;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +54,10 @@ class AgendamentoServiceTest {
     private dev.vitor.barbearia.ProjetoBarber.barbeiro.BloqueioAgendaRepository bloqueioAgendaRepository;
 
     @org.mockito.Spy
-    private AgendamentoMapper agendamentoMapper = new AgendamentoMapper();
+    private FidelidadePolicy fidelidadePolicy = new FidelidadePolicy();
+
+    @org.mockito.Spy
+    private AgendamentoMapper agendamentoMapper = new AgendamentoMapper(fidelidadePolicy);
 
     @InjectMocks
     private AgendamentoService agendamentoService;

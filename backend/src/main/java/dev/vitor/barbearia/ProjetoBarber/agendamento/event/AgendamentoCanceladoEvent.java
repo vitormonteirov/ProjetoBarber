@@ -1,6 +1,5 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento.event;
 
-import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoModel;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
@@ -14,12 +13,18 @@ public class AgendamentoCanceladoEvent {
     private final LocalDateTime dataHora;
     private final String notaAlteracao;
 
-    public AgendamentoCanceladoEvent(AgendamentoModel model) {
-        this.agendamentoId = model.getId();
-        this.clienteNome = model.getCliente() != null ? model.getCliente().getNome() : model.getNomeNaoUsuario();
-        this.clienteEmail = model.getCliente() != null ? model.getCliente().getEmail() : null;
-        this.barbeiroNome = model.getBarbeiro().getNome();
-        this.dataHora = model.getDataHora();
-        this.notaAlteracao = model.getNotaAlteracao();
+    public AgendamentoCanceladoEvent(
+            Long agendamentoId,
+            String clienteNome,
+            String clienteEmail,
+            String barbeiroNome,
+            LocalDateTime dataHora,
+            String notaAlteracao) {
+        this.agendamentoId = agendamentoId;
+        this.clienteNome = clienteNome;
+        this.clienteEmail = clienteEmail;
+        this.barbeiroNome = barbeiroNome;
+        this.dataHora = dataHora;
+        this.notaAlteracao = notaAlteracao;
     }
 }

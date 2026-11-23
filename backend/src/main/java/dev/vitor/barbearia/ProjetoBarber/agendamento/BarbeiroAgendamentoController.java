@@ -1,0 +1,88 @@
+package dev.vitor.barbearia.ProjetoBarber.agendamento;
+
+import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
+import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseDTO;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/barbeiro")
+@RequiredArgsConstructor
+public class BarbeiroAgendamentoController {
+
+    private final AgendamentoService agendamentoService;
+    private final AgendamentoMapper agendamentoMapper;
+
+    @GetMapping("/minha-agenda")
+    @PreAuthorize("hasRole('BARBEIRO')")
+    public ResponseEntity<Page<AgendamentoResponseDTO>> minhaAgenda(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(agendamentoService.listarPorBarbeiroEmailDTO(userDetails.getUsername(), pageable));
+    }
+
+    @PatchMapping("/agendamentos/{id}/alterar-horario")
+    @PreAuthorize("hasAnyRole('BARBEIRO', 'GESTOR')")
+    public ResponseEntity<AgendamentoResponseDTO> alterarHorario(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestBody @Valid AlterarHorarioDTO dto) {
+        boolean isGestor = userDetails.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
+
+        AgendamentoModel atualizado = agendamentoService.alterarHorarioPeloBarbeiroOuGestor(
+                id, userDetails.getUsername(), isGestor, dto);
+        return ResponseEntity.ok(agendamentoMapper.toResponseDTO(atualizado));
+    }
+
+    @PatchMapping("/agendamentos/{id}/cancelar")
+    @PreAuthorize("hasAnyRole('BARBEIRO', 'GESTOR')")
+    public ResponseEntity<AgendamentoResponseDTO> cancelarAgendamento(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestBody @Valid CancelarAgendamentoBarbeiroDTO dto) {
+        boolean isGestor = userDetails.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
+
+        AgendamentoModel cancelado = agendamentoService.cancelarPeloBarbeiroOuGestor(
+                id, userDetails.getUsername(), isGestor, dto);
+        return ResponseEntity.ok(agendamentoMapper.toResponseDTO(cancelado));
+    }
+
+    @PatchMapping("/agendamentos/{id}/concluir")
+    @PreAuthorize("hasAnyRole('BARBEIRO', 'GESTOR')")
+    public ResponseEntity<AtendimentoHistoricoResponseDTO> concluirAtendimento(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestBody @Valid ConcluirAtendimentoDTO dto) {
+        boolean isGestor = userDetails.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
+
+        AtendimentoHistoricoModel historico = agendamentoService.concluirAtendimento(
+                id, userDetails.getUsername(), isGestor, dto);
+        return ResponseEntity.ok(AtendimentoHistoricoResponseDTO.from(historico));
+    }
+
+    @PatchMapping("/agendamentos/{id}/nao-compareceu")
+    @PreAuthorize("hasAnyRole('BARBEIRO', 'GESTOR')")
+    public ResponseEntity<AgendamentoResponseDTO> marcarNaoCompareceu(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestBody(required = false) @Valid NaoCompareceuDTO dto) {
+        boolean isGestor = userDetails.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
+
+        String observacao = dto != null ? dto.observacao() : null;
+        AgendamentoModel model = agendamentoService.marcarNaoCompareceu(
+                id, userDetails.getUsername(), isGestor, observacao);
+        return ResponseEntity.ok(agendamentoMapper.toResponseDTO(model));
+    }
+}

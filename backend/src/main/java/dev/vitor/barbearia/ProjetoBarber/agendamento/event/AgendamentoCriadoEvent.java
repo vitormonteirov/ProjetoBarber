@@ -1,6 +1,5 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento.event;
 
-import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoModel;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -20,17 +19,28 @@ public class AgendamentoCriadoEvent {
     private final BigDecimal preco;
     private final boolean naoUsuario;
 
-    public AgendamentoCriadoEvent(AgendamentoModel model) {
-        this.agendamentoId = model.getId();
-        this.clienteId = model.getCliente() != null ? model.getCliente().getId() : null;
-        this.clienteNome = model.getCliente() != null ? model.getCliente().getNome() : model.getNomeNaoUsuario();
-        this.clienteEmail = model.getCliente() != null ? model.getCliente().getEmail() : null;
-        this.barbeiroId = model.getBarbeiro().getId();
-        this.barbeiroNome = model.getBarbeiro().getNome();
-        this.servicoNome = model.getServico() != null ? model.getServico().getNome() : null;
-        this.dataHora = model.getDataHora();
-        this.dataHoraFim = model.getDataHoraFim();
-        this.preco = model.getPreco();
-        this.naoUsuario = model.getCliente() == null;
+    public AgendamentoCriadoEvent(
+            Long agendamentoId,
+            Long clienteId,
+            String clienteNome,
+            String clienteEmail,
+            Long barbeiroId,
+            String barbeiroNome,
+            String servicoNome,
+            LocalDateTime dataHora,
+            LocalDateTime dataHoraFim,
+            BigDecimal preco,
+            boolean naoUsuario) {
+        this.agendamentoId = agendamentoId;
+        this.clienteId = clienteId;
+        this.clienteNome = clienteNome;
+        this.clienteEmail = clienteEmail;
+        this.barbeiroId = barbeiroId;
+        this.barbeiroNome = barbeiroNome;
+        this.servicoNome = servicoNome;
+        this.dataHora = dataHora;
+        this.dataHoraFim = dataHoraFim;
+        this.preco = preco;
+        this.naoUsuario = naoUsuario;
     }
 }

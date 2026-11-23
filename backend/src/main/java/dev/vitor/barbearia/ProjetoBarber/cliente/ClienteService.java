@@ -1,10 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.cliente;
 
-import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoMapper;
-import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoRepository;
-import dev.vitor.barbearia.ProjetoBarber.agendamento.StatusAgendamento;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
-import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,8 +16,6 @@ public class ClienteService {
 
     private final ClienteRepository clienteRepository;
     private final UsuarioRepository usuarioRepository;
-    private final AtendimentoHistoricoRepository historicoRepository;
-    private final AgendamentoRepository agendamentoRepository;
 
     @Transactional(readOnly = true)
     public Page<ClienteModel> listarAtivos(Pageable pageable) {
@@ -41,34 +35,6 @@ public class ClienteService {
     @Transactional(readOnly = true)
     public Optional<ClienteModel> buscarPorEmail(String email) {
         return clienteRepository.findByEmail(email);
-    }
-
-    @Transactional(readOnly = true)
-    public FidelidadeClienteDTO obterFidelidadePorEmail(String email) {
-        ClienteModel cliente = clienteRepository.findByEmail(email).orElse(null);
-        int meta = AgendamentoMapper.META_SELOS_FIDELIDADE;
-        if (cliente == null) {
-            return new FidelidadeClienteDTO(null, email, 0L, meta, 0, meta, 0L, false, 0L);
-        }
-
-        long concluidos = historicoRepository.countByClienteId(cliente.getId());
-        long faltas = agendamentoRepository.countByClienteIdAndStatus(cliente.getId(), StatusAgendamento.NAO_COMPARECEU);
-        int selosNoCiclo = (int) (concluidos % meta);
-        int faltam = selosNoCiclo == 0 && concluidos > 0 ? 0 : (meta - selosNoCiclo);
-        long recompensas = concluidos / meta;
-        boolean proximaComRecompensa = concluidos > 0 && (selosNoCiclo == (meta - 1) || selosNoCiclo == 0);
-
-        return new FidelidadeClienteDTO(
-                cliente.getId(),
-                cliente.getNome(),
-                concluidos,
-                meta,
-                selosNoCiclo,
-                faltam,
-                recompensas,
-                proximaComRecompensa,
-                faltas
-        );
     }
 
     @Transactional
