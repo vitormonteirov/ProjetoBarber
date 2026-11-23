@@ -275,6 +275,7 @@ public class GestorDashboardService {
         long totalAtendimentos = 0L;
         BigDecimal totalFaturado = ZERO;
         BigDecimal comissaoRegistrada = ZERO;
+        BigDecimal comissaoCalculada = ZERO;
 
         for (Object[] r : rowsServico) {
             Long sId = (Long) r[1];
@@ -287,6 +288,7 @@ public class GestorDashboardService {
             totalAtendimentos += qtd;
             totalFaturado = totalFaturado.add(pago);
             comissaoRegistrada = comissaoRegistrada.add(comReg);
+            comissaoCalculada = comissaoCalculada.add(comCalc);
 
             itens.add(new ItemComissaoServicoDTO(sId, sNome, qtd, pago, comReg, comCalc));
         }
@@ -301,7 +303,6 @@ public class GestorDashboardService {
                         .orElse("Barbeiro #" + barbeiroId));
         Boolean ativo = barbeiroOpt.map(BarbeiroModel::getAtivo).orElse(Boolean.FALSE);
 
-        BigDecimal comissaoCalculada = totalFaturado.multiply(percentualAplicado).divide(CEM, 2, RoundingMode.HALF_UP);
         BigDecimal liquidoBarbearia = totalFaturado.subtract(comissaoCalculada);
 
         return new CalculoComissaoBarbeiroDTO(
