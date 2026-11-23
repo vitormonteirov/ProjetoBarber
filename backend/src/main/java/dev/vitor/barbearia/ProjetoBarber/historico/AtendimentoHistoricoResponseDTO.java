@@ -20,6 +20,7 @@ public record AtendimentoHistoricoResponseDTO(
         String formaPagamento,
         BigDecimal percentualComissao,
         BigDecimal valorComissao,
+        Boolean descontoFidelidadeAplicado,
         String concluidoPor
 ) {
     public static AtendimentoHistoricoResponseDTO from(AtendimentoHistoricoModel h) {
@@ -32,6 +33,7 @@ public record AtendimentoHistoricoResponseDTO(
                 h.getValorTabela(), h.getValorPago(),
                 h.getFormaPagamento() != null ? h.getFormaPagamento().name() : null,
                 h.getPercentualComissao(), h.getValorComissao(),
+                Boolean.TRUE.equals(h.getDescontoFidelidadeAplicado()),
                 h.getConcluidoPor()
         );
     }

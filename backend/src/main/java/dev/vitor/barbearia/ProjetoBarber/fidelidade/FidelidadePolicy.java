@@ -20,7 +20,7 @@ public class FidelidadePolicy {
             return false;
         }
         int selosNoCiclo = calcularSelosNoCiclo(totalConcluidos);
-        return selosNoCiclo == (META_SELOS_FIDELIDADE - 1) || selosNoCiclo == 0;
+        return selosNoCiclo == (META_SELOS_FIDELIDADE - 1);
     }
 
     public int calcularSelosNoCiclo(long totalConcluidos) {
@@ -34,8 +34,7 @@ public class FidelidadePolicy {
         if (totalConcluidos <= 0) {
             return META_SELOS_FIDELIDADE;
         }
-        int selosNoCiclo = calcularSelosNoCiclo(totalConcluidos);
-        return selosNoCiclo == 0 ? 0 : (META_SELOS_FIDELIDADE - selosNoCiclo);
+        return META_SELOS_FIDELIDADE - calcularSelosNoCiclo(totalConcluidos);
     }
 
     public long calcularRecompensasAcumuladas(long totalConcluidos) {

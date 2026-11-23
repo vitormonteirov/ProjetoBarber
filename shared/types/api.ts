@@ -187,6 +187,7 @@ export interface AgendamentoResponseDTO {
 export interface ConcluirAtendimentoDTO {
   valorPago?: number | null;
   formaPagamento: FormaPagamento;
+  descontoFidelidadeAplicado?: boolean | null;
 }
 
 export interface AlterarHorarioDTO {
@@ -240,6 +241,7 @@ export interface AtendimentoHistoricoResponseDTO {
   formaPagamento: FormaPagamento | string;
   percentualComissao: number;
   valorComissao: number;
+  descontoFidelidadeAplicado: boolean;
   concluidoPor: string;
 }
 

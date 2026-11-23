@@ -28,16 +28,18 @@ class FidelidadePolicyTest {
         assertEquals(0L, policy.calcularRecompensasAcumuladas(9L));
         assertTrue(policy.isElegivelProximoDesconto(9L));
 
-        // 10º atendimento concluído: completou 1 ciclo (1 recompensa)
+        // 10º atendimento concluído: completou 1 ciclo (1 recompensa) e inicia o próximo ciclo sem duplicar elegibilidade
         assertEquals(0, policy.calcularSelosNoCiclo(10L));
-        assertEquals(0, policy.calcularFaltamParaRecompensa(10L));
+        assertEquals(10, policy.calcularFaltamParaRecompensa(10L));
         assertEquals(1L, policy.calcularRecompensasAcumuladas(10L));
-        assertTrue(policy.isElegivelProximoDesconto(10L));
+        assertFalse(policy.isElegivelProximoDesconto(10L));
 
         // 19º e 20º atendimentos
         assertTrue(policy.isElegivelProximoDesconto(19L));
         assertEquals(1L, policy.calcularRecompensasAcumuladas(19L));
         assertEquals(2L, policy.calcularRecompensasAcumuladas(20L));
+        assertEquals(10, policy.calcularFaltamParaRecompensa(20L));
+        assertFalse(policy.isElegivelProximoDesconto(20L));
     }
 
     @Test

@@ -10,8 +10,9 @@ import java.math.BigDecimal;
 /**
  * Dados informados ao concluir um atendimento.
  *
- * @param valorPago      valor efetivamente pago pelo cliente. Se nulo, assume o preço registrado no agendamento.
- * @param formaPagamento forma de pagamento utilizada (obrigatória).
+ * @param valorPago                  valor efetivamente pago pelo cliente. Se nulo, assume o preço registrado no agendamento.
+ * @param formaPagamento             forma de pagamento utilizada (obrigatória).
+ * @param descontoFidelidadeAplicado opcional; se nulo, registra automaticamente quando o cliente estiver elegível no ciclo de fidelidade.
  */
 public record ConcluirAtendimentoDTO(
         @DecimalMin(value = "0.00", message = "O valor pago não pode ser negativo.")
@@ -19,5 +20,11 @@ public record ConcluirAtendimentoDTO(
         BigDecimal valorPago,
 
         @NotNull(message = "A forma de pagamento é obrigatória.")
-        FormaPagamento formaPagamento
-) {}
+        FormaPagamento formaPagamento,
+
+        Boolean descontoFidelidadeAplicado
+) {
+    public ConcluirAtendimentoDTO(BigDecimal valorPago, FormaPagamento formaPagamento) {
+        this(valorPago, formaPagamento, null);
+    }
+}

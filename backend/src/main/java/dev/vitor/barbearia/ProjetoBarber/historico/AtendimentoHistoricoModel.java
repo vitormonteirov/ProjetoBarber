@@ -88,6 +88,11 @@ public class AtendimentoHistoricoModel {
     @Column(name = "valor_comissao", nullable = false, precision = 10, scale = 2, updatable = false)
     private BigDecimal valorComissao;
 
+    /** Indica se o desconto do programa de fidelidade foi aplicado neste atendimento. */
+    @Builder.Default
+    @Column(name = "desconto_fidelidade_aplicado", nullable = false, updatable = false)
+    private Boolean descontoFidelidadeAplicado = false;
+
     /** E-mail de quem registrou a conclusão (auditoria). */
     @Column(name = "concluido_por", nullable = false, updatable = false)
     private String concluidoPor;
