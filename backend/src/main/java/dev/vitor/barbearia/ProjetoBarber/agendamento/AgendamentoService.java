@@ -79,12 +79,20 @@ public class AgendamentoService {
 
     @Transactional(readOnly = true)
     public Page<AgendamentoModel> listarPorBarbeiroEmail(String email, Pageable pageable) {
-        return agendamentoRepository.findByBarbeiroEmailOrderByDataHoraAsc(email, pageable);
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(email);
+        if (emailNormalizado == null) {
+            return Page.empty(pageable);
+        }
+        return agendamentoRepository.findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc(emailNormalizado, pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<AgendamentoModel> listarPorClienteEmail(String email, Pageable pageable) {
-        return agendamentoRepository.findByClienteEmailOrderByDataHoraDesc(email, pageable);
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(email);
+        if (emailNormalizado == null) {
+            return Page.empty(pageable);
+        }
+        return agendamentoRepository.findByClienteEmailIgnoreCaseOrderByDataHoraDesc(emailNormalizado, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -99,12 +107,22 @@ public class AgendamentoService {
 
     @Transactional(readOnly = true)
     public Page<AgendamentoResponseDTO> listarPorBarbeiroEmailDTO(String email, Pageable pageable) {
-        return enriquecerPaginaComIndicadores(agendamentoRepository.findByBarbeiroEmailOrderByDataHoraAsc(email, pageable));
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(email);
+        if (emailNormalizado == null) {
+            return Page.empty(pageable);
+        }
+        return enriquecerPaginaComIndicadores(
+                agendamentoRepository.findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc(emailNormalizado, pageable));
     }
 
     @Transactional(readOnly = true)
     public Page<AgendamentoResponseDTO> listarPorClienteEmailDTO(String email, Pageable pageable) {
-        return enriquecerPaginaComIndicadores(agendamentoRepository.findByClienteEmailOrderByDataHoraDesc(email, pageable));
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(email);
+        if (emailNormalizado == null) {
+            return Page.empty(pageable);
+        }
+        return enriquecerPaginaComIndicadores(
+                agendamentoRepository.findByClienteEmailIgnoreCaseOrderByDataHoraDesc(emailNormalizado, pageable));
     }
 
     private Page<AgendamentoResponseDTO> enriquecerPaginaComIndicadores(Page<AgendamentoModel> page) {
@@ -293,7 +311,11 @@ public class AgendamentoService {
 
         if (!isGestor) {
             ClienteModel cliente = agendamento.getCliente();
-            if (cliente == null || cliente.getEmail() == null || !cliente.getEmail().equalsIgnoreCase(emailSolicitante)) {
+            String emailCliente = cliente != null
+                    ? dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(cliente.getEmail())
+                    : null;
+            String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
+            if (emailCliente == null || emailNormalizado == null || !emailCliente.equals(emailNormalizado)) {
                 throw new org.springframework.security.access.AccessDeniedException(
                         "Acesso negado: você só pode cancelar os seus próprios agendamentos.");
             }
@@ -494,6 +516,22 @@ public class AgendamentoService {
         BigDecimal valorComissao = valorPago.multiply(percentual).divide(CEM, 2, RoundingMode.HALF_UP);
 
         ClienteModel cliente = agendamento.getCliente();
+        FidelidadePolicy policy = fidelidadePolicy != null ? fidelidadePolicy : new FidelidadePolicy();
+        long concluidosAnteriores = (cliente != null && cliente.getId() != null)
+                ? historicoRepository.countByClienteId(cliente.getId())
+                : 0L;
+        boolean elegivelFidelidade = cliente != null && policy.isElegivelProximoDesconto(concluidosAnteriores, false);
+        boolean descontoFidelidadeAplicado;
+        if (dto.descontoFidelidadeAplicado() != null) {
+            if (Boolean.TRUE.equals(dto.descontoFidelidadeAplicado()) && !elegivelFidelidade) {
+                throw new BusinessRuleException(
+                        "Este cliente não está elegível ao desconto de fidelidade neste atendimento.");
+            }
+            descontoFidelidadeAplicado = Boolean.TRUE.equals(dto.descontoFidelidadeAplicado());
+        } else {
+            descontoFidelidadeAplicado = elegivelFidelidade;
+        }
+
         String nomeServicoSnapshot = truncarSeguro(
                 (agendamento.getDescricaoServicos() != null && !agendamento.getDescricaoServicos().isBlank())
                         ? agendamento.getDescricaoServicos()
@@ -516,6 +554,7 @@ public class AgendamentoService {
                 .formaPagamento(dto.formaPagamento())
                 .percentualComissao(percentual)
                 .valorComissao(valorComissao)
+                .descontoFidelidadeAplicado(descontoFidelidadeAplicado)
                 .concluidoPor(emailNormalizado != null ? emailNormalizado : emailSolicitante)
                 .build();
 

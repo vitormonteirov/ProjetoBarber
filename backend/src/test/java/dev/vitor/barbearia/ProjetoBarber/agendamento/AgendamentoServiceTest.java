@@ -475,4 +475,69 @@ class AgendamentoServiceTest {
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
                 () -> agendamentoService.agendar(dtoSemLogin, null, false));
     }
+
+    @Test
+    @DisplayName("Deve registrar descontoFidelidadeAplicado apenas no 10º atendimento e nunca no 11º")
+    void deveRegistrarDescontoFidelidadeApenasNoDecimoAtendimento() {
+        AgendamentoModel decimo = AgendamentoModel.builder()
+                .id(40L)
+                .cliente(cliente)
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(LocalDateTime.now().minusMinutes(30))
+                .preco(new BigDecimal("45.00"))
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        when(agendamentoRepository.findById(40L)).thenReturn(Optional.of(decimo));
+        when(historicoRepository.existsByAgendamentoId(40L)).thenReturn(false);
+        when(historicoRepository.countByClienteId(1L)).thenReturn(9L);
+        when(historicoRepository.save(any(AtendimentoHistoricoModel.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AtendimentoHistoricoModel hist10 = agendamentoService.concluirAtendimento(
+                40L, "carlos@barber.com", false, new ConcluirAtendimentoDTO(BigDecimal.ZERO, FormaPagamento.PIX));
+        assertTrue(Boolean.TRUE.equals(hist10.getDescontoFidelidadeAplicado()),
+                "Ao completar 9 atendimentos anteriores, o 10º deve registrar descontoFidelidadeAplicado = true");
+
+        // 11º atendimento (já possui 10 concluídos no histórico): não pode ser elegível novamente
+        AgendamentoModel decimoPrimeiro = AgendamentoModel.builder()
+                .id(41L)
+                .cliente(cliente)
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(LocalDateTime.now().minusMinutes(20))
+                .preco(new BigDecimal("45.00"))
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        when(agendamentoRepository.findById(41L)).thenReturn(Optional.of(decimoPrimeiro));
+        when(historicoRepository.existsByAgendamentoId(41L)).thenReturn(false);
+        when(historicoRepository.countByClienteId(1L)).thenReturn(10L);
+
+        AtendimentoHistoricoModel hist11 = agendamentoService.concluirAtendimento(
+                41L, "carlos@barber.com", false, new ConcluirAtendimentoDTO(new BigDecimal("45.00"), FormaPagamento.PIX));
+        assertFalse(Boolean.TRUE.equals(hist11.getDescontoFidelidadeAplicado()),
+                "No 11º atendimento (10 anteriores), o desconto NÃO pode se repetir");
+
+        decimoPrimeiro.setStatus(StatusAgendamento.AGENDADO);
+        assertThrows(BusinessRuleException.class, () -> agendamentoService.concluirAtendimento(
+                41L, "carlos@barber.com", false, new ConcluirAtendimentoDTO(BigDecimal.ZERO, FormaPagamento.PIX, true)));
+    }
+
+    @Test
+    @DisplayName("Deve normalizar e-mail e usar consulta case-insensitive ao listar agendamentos")
+    void deveNormalizarEmailAoListarAgendamentos() {
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 10);
+        when(agendamentoRepository.findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc("carlos@barber.com", pageable))
+                .thenReturn(org.springframework.data.domain.Page.empty(pageable));
+        when(agendamentoRepository.findByClienteEmailIgnoreCaseOrderByDataHoraDesc("joao@barber.com", pageable))
+                .thenReturn(org.springframework.data.domain.Page.empty(pageable));
+
+        agendamentoService.listarPorBarbeiroEmailDTO("  CARLOS@Barber.COM  ", pageable);
+        agendamentoService.listarPorClienteEmailDTO("  JoAo@Barber.Com ", pageable);
+
+        verify(agendamentoRepository).findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc("carlos@barber.com", pageable);
+        verify(agendamentoRepository).findByClienteEmailIgnoreCaseOrderByDataHoraDesc("joao@barber.com", pageable);
+    }
 }

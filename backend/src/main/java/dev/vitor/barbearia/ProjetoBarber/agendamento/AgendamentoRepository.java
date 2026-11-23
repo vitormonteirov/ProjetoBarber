@@ -56,10 +56,10 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
             @Param("status") StatusAgendamento status);
 
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
-    Page<AgendamentoModel> findByBarbeiroEmailOrderByDataHoraAsc(String email, Pageable pageable);
+    Page<AgendamentoModel> findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc(String email, Pageable pageable);
 
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
-    Page<AgendamentoModel> findByClienteEmailOrderByDataHoraDesc(String email, Pageable pageable);
+    Page<AgendamentoModel> findByClienteEmailIgnoreCaseOrderByDataHoraDesc(String email, Pageable pageable);
 
     @Query("""
             SELECT a FROM AgendamentoModel a
