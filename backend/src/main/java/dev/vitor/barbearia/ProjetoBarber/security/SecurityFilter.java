@@ -46,10 +46,12 @@ public class SecurityFilter extends OncePerRequestFilter {
         if (token != null) {
             String email = tokenService.validarToken(token);
             if (email != null) {
-                UsuarioModel usuario = usuarioRepository.findByEmail(email).orElse(null);
+                String normalizedEmail = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(email);
+                UsuarioModel usuario = usuarioRepository.findByEmailIgnoreCase(normalizedEmail != null ? normalizedEmail : email).orElse(null);
 
                 if (usuario == null || !usuario.isEnabled() || !isPerfilVinculadoAtivo(usuario)) {
-                    log.warn("[SECURITY FILTER] Bloqueio imediato de token pertencente a usuário inativo/revogado: {}", email);
+                    log.warn("[SECURITY FILTER] Bloqueio imediato de token pertencente a usuário inativo/revogado: {}",
+                            dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.maskEmail(email));
                     SecurityContextHolder.clearContext();
                     escreverErroContaInativa(response);
                     return;
@@ -66,12 +68,12 @@ public class SecurityFilter extends OncePerRequestFilter {
 
     private boolean isPerfilVinculadoAtivo(UsuarioModel usuario) {
         if (usuario.getRole() == Role.ROLE_BARBEIRO) {
-            return barbeiroRepository.findByEmail(usuario.getEmail())
+            return barbeiroRepository.findByEmailIgnoreCase(usuario.getEmail())
                     .map(BarbeiroModel::getAtivo)
                     .orElse(true);
         }
         if (usuario.getRole() == Role.ROLE_CLIENTE) {
-            return clienteRepository.findByEmail(usuario.getEmail())
+            return clienteRepository.findByEmailIgnoreCase(usuario.getEmail())
                     .map(ClienteModel::getAtivo)
                     .orElse(true);
         }

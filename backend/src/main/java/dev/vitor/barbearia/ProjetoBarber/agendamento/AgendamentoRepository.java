@@ -46,13 +46,13 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
 
     @Query("SELECT COUNT(a) > 0 FROM AgendamentoModel a WHERE a.cliente.id = :clienteId " +
            "AND a.barbeiro.id = :barbeiroId " +
-           "AND a.dataHora >= :inicioDia AND a.dataHora <= :fimDia " +
+           "AND a.dataHora >= :inicioDia AND a.dataHora < :fimDiaExclusivo " +
            "AND a.status = :status")
     boolean existsByClienteIdAndBarbeiroIdAndDiaLimit(
-            @Param("clienteId") Long clienteId, 
+            @Param("clienteId") Long clienteId,
             @Param("barbeiroId") Long barbeiroId,
-            @Param("inicioDia") LocalDateTime inicioDia, 
-            @Param("fimDia") LocalDateTime fimDia, 
+            @Param("inicioDia") LocalDateTime inicioDia,
+            @Param("fimDiaExclusivo") LocalDateTime fimDiaExclusivo,
             @Param("status") StatusAgendamento status);
 
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
@@ -61,7 +61,27 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
     Page<AgendamentoModel> findByClienteEmailOrderByDataHoraDesc(String email, Pageable pageable);
 
-    List<AgendamentoModel> findByBarbeiroIdAndDataHoraBetweenAndStatus(Long barbeiroId, LocalDateTime inicio, LocalDateTime fim, StatusAgendamento status);
+    @Query("""
+            SELECT a FROM AgendamentoModel a
+            WHERE a.barbeiro.id = :barbeiroId
+              AND a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+              AND a.status = :status
+            """)
+    List<AgendamentoModel> findByBarbeiroIdAndPeriodoAndStatus(
+            @Param("barbeiroId") Long barbeiroId,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fimExclusivo") LocalDateTime fimExclusivo,
+            @Param("status") StatusAgendamento status);
+
+    @Query("""
+            SELECT COUNT(a) FROM AgendamentoModel a
+            WHERE a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+              AND a.status = :status
+            """)
+    long countPorPeriodoEStatus(
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fimExclusivo") LocalDateTime fimExclusivo,
+            @Param("status") StatusAgendamento status);
 
     List<AgendamentoModel> findByDataHoraBetween(LocalDateTime inicio, LocalDateTime fim);
 

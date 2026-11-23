@@ -109,13 +109,12 @@ public class GestorDashboardService {
     public RelatorioPeriodoDTO obterRelatorioPeriodo(LocalDate dataInicio, LocalDate dataFim) {
         IntervaloPeriodo intervalo = resolverIntervalo(dataInicio, dataFim);
 
-        LocalDateTime fimInclusivo = intervalo.fimExclusivo().minusNanos(1);
-        long pendentes = agendamentoRepository.countByDataHoraBetweenAndStatus(
-                intervalo.inicio(), fimInclusivo, StatusAgendamento.AGENDADO);
-        long cancelados = agendamentoRepository.countByDataHoraBetweenAndStatus(
-                intervalo.inicio(), fimInclusivo, StatusAgendamento.CANCELADO);
-        long naoCompareceram = agendamentoRepository.countByDataHoraBetweenAndStatus(
-                intervalo.inicio(), fimInclusivo, StatusAgendamento.NAO_COMPARECEU);
+        long pendentes = agendamentoRepository.countPorPeriodoEStatus(
+                intervalo.inicio(), intervalo.fimExclusivo(), StatusAgendamento.AGENDADO);
+        long cancelados = agendamentoRepository.countPorPeriodoEStatus(
+                intervalo.inicio(), intervalo.fimExclusivo(), StatusAgendamento.CANCELADO);
+        long naoCompareceram = agendamentoRepository.countPorPeriodoEStatus(
+                intervalo.inicio(), intervalo.fimExclusivo(), StatusAgendamento.NAO_COMPARECEU);
 
         // 1. Por forma de pagamento
         List<CaixaPorFormaPagamentoDTO> porFormaPagamento = historicoRepository

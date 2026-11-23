@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.barbeiro;
 
+import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -24,9 +25,7 @@ public class BarbeiroController {
             @RequestParam(defaultValue = "true") boolean apenasAtivos,
             @PageableDefault(size = 10) Pageable pageable,
             @AuthenticationPrincipal UserDetails userDetails) {
-        boolean isGestor = userDetails != null && userDetails.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_GESTOR".equals(a.getAuthority()));
-        boolean filtrarAtivos = apenasAtivos || !isGestor;
+        boolean filtrarAtivos = apenasAtivos || !SecurityUtils.isGestor(userDetails);
         Page<BarbeiroModel> barbeiros = filtrarAtivos
                 ? barbeiroService.listarAtivos(pageable)
                 : barbeiroService.listarTodos(pageable);

@@ -21,47 +21,45 @@ class DataInitializerFailFastTest {
     }
 
     @Test
-    @DisplayName("Perfil prod deve falhar se houver segredo padrão, DB sem senha, H2 ativo ou senha fraca")
+    @DisplayName("Perfil prod deve falhar se houver segredo padrão, DB sem senha, URL não-PostgreSQL ou senha fraca")
     void prodDeveFalharComConfiguracoesInseguras() {
-        // H2 console ativo em prod
+        // DATABASE_URL não-PostgreSQL em prod
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                true, true, "jdbc:mysql://localhost:3306/barber_db",
                 STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS));
-
-        // H2 URL em prod
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, true, false, "jdbc:h2:mem:testdb",
+                true, true, "",
                 STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS));
 
         // DB_PASSWORD vazio ou conhecido
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, true, false, "jdbc:postgresql://postgres:5432/barber_db",
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
                 "", STRONG_JWT, "gestor@barber.com", STRONG_PASS));
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, true, false, "jdbc:postgresql://postgres:5432/barber_db",
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
                 "ChangeMe_StrongProdPass!2026", STRONG_JWT, "gestor@barber.com", STRONG_PASS));
 
         // JWT_SECRET conhecido do repositório ou dev
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, true, false, "jdbc:postgresql://postgres:5432/barber_db",
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
                 STRONG_PASS, "fQUKXewf8e6NeK8Hx4+YQ4mdJ7OEu5cCSqtLbR6Xm0cIUs8VjvfmajbibVos8/xv",
                 "gestor@barber.com", STRONG_PASS));
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, true, false, "jdbc:postgresql://postgres:5432/barber_db",
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
                 STRONG_PASS, "dev-only-local-jwt-secret-change-me-32bytes-minimum",
                 "gestor@barber.com", STRONG_PASS));
 
         // GESTOR_SENHA padrão/fraca
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, false, false, "jdbc:postgresql://postgres:5432/barber_db",
+                true, false, "jdbc:postgresql://postgres:5432/barber_db",
                 STRONG_PASS, STRONG_JWT, "gestor@barber.com", "GestorBarber@2026!"));
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, false, false, "jdbc:postgresql://postgres:5432/barber_db",
+                true, false, "jdbc:postgresql://postgres:5432/barber_db",
                 STRONG_PASS, STRONG_JWT, "gestor@barber.com", "gestor123456"));
 
         // Sem gestor pré-existente e sem credenciais iniciais
         assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
-                true, false, false, "jdbc:postgresql://postgres:5432/barber_db",
+                true, false, "jdbc:postgresql://postgres:5432/barber_db",
                 STRONG_PASS, STRONG_JWT, "", ""));
     }
 
@@ -69,7 +67,7 @@ class DataInitializerFailFastTest {
     @DisplayName("Perfil prod deve iniciar normalmente quando todos os segredos são fortes e únicos")
     void prodDeveAceitarSegredosFortes() {
         assertDoesNotThrow(() -> DataInitializer.validarConfiguracaoSeguranca(
-                true, false, false, "jdbc:postgresql://postgres:5432/barber_db",
+                true, false, "jdbc:postgresql://postgres:5432/barber_db",
                 STRONG_PASS, STRONG_JWT, "gestor@tenoriosbarber.com", STRONG_PASS));
     }
 }

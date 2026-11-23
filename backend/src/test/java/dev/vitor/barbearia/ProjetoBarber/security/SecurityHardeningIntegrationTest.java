@@ -17,7 +17,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -61,25 +60,22 @@ class SecurityHardeningIntegrationTest {
     @Autowired
     private ClienteRepository clienteRepository;
 
-    @Value("${spring.h2.console.enabled:false}")
-    private boolean h2ConsoleEnabled;
-
     @BeforeEach
     void setUp() {
         rateLimitingFilter.resetBuckets();
     }
 
     @Test
-    @DisplayName("Console H2 do banco de dados deve estar desabilitado por padrão por segurança")
-    void h2ConsoleDeveEstarDesabilitadoPorPadrao() throws Exception {
-        assertFalse(h2ConsoleEnabled, "O Console H2 não deve estar aberto por padrão!");
-
+    @DisplayName("Configuração padrão deve usar PostgreSQL e Flyway (sem H2)")
+    void configuracaoPadraoDeveUsarPostgresESemH2() throws Exception {
         var props = new java.util.Properties();
         try (var in = getClass().getClassLoader().getResourceAsStream("application.properties")) {
             assertNotNull(in);
             props.load(in);
         }
-        assertEquals("${H2_CONSOLE_ENABLED:false}", props.getProperty("spring.h2.console.enabled"));
+        assertEquals("org.postgresql.Driver", props.getProperty("spring.datasource.driverClassName"));
+        assertEquals("org.hibernate.dialect.PostgreSQLDialect", props.getProperty("spring.jpa.database-platform"));
+        assertNull(props.getProperty("spring.h2.console.enabled"));
     }
 
     @Test

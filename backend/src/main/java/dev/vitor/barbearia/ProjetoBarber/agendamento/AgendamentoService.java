@@ -42,6 +42,8 @@ import java.util.stream.Collectors;
 public class AgendamentoService {
 
     private static final BigDecimal CEM = new BigDecimal("100");
+    public static final int MAX_SERVICOS_POR_AGENDAMENTO = 10;
+    private static final int MAX_IDS_BRUTOS_REQUISICAO = 50;
 
     private final AgendamentoRepository agendamentoRepository;
     private final ClienteService clienteService;
@@ -145,25 +147,33 @@ public class AgendamentoService {
     }
 
     @Transactional
-    public AgendamentoModel agendar(AgendamentoDTO dto, String emailSolicitante, boolean isGestor) {
+    public AgendamentoModel agendar(AgendamentoDTO dto, String emailSolicitante, boolean podeAgendarSemConta) {
         ClienteModel cliente = null;
 
-        if (!isGestor) {
-            if (emailSolicitante == null || emailSolicitante.isBlank()) {
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
+
+        if (!podeAgendarSemConta) {
+            if (emailNormalizado == null) {
                 throw new org.springframework.security.access.AccessDeniedException("Usuário não autenticado.");
             }
-            cliente = clienteService.buscarPorEmail(emailSolicitante)
+            if ((dto.nomeNaoUsuario() != null && !dto.nomeNaoUsuario().isBlank())
+                    || (dto.telefoneNaoUsuario() != null && !dto.telefoneNaoUsuario().isBlank())) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "Apenas barbeiros ou gestores podem agendar informando nome sem login.");
+            }
+            cliente = clienteService.buscarPorEmail(emailNormalizado)
                     .orElseGet(() -> {
                         if (dto.clienteId() != null) {
                             ClienteModel porId = clienteService.buscarPorId(dto.clienteId())
                                     .orElseThrow(() -> new ResourceNotFoundException("Cliente não encontrado com ID: " + dto.clienteId()));
-                            if (porId.getEmail() != null && !porId.getEmail().equalsIgnoreCase(emailSolicitante)) {
+                            String emailCliente = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(porId.getEmail());
+                            if (emailCliente == null || !emailCliente.equals(emailNormalizado)) {
                                 throw new org.springframework.security.access.AccessDeniedException(
                                         "Acesso negado: você só pode criar agendamentos para a sua própria conta.");
                             }
                             return porId;
                         }
-                        throw new ResourceNotFoundException("Perfil de cliente não encontrado para: " + emailSolicitante);
+                        throw new ResourceNotFoundException("Perfil de cliente não encontrado para o usuário autenticado.");
                     });
             if (dto.clienteId() != null && !dto.clienteId().equals(cliente.getId())) {
                 throw new org.springframework.security.access.AccessDeniedException(
@@ -179,7 +189,7 @@ public class AgendamentoService {
                 throw new BusinessRuleException("Não é possível agendar para um cliente inativo.");
             }
         } else {
-            // Se for um não usuário (reserva avulsa feita pelo Gestor), valida dados mínimos
+            // Reserva avulsa sem conta (permitida apenas para Barbeiro ou Gestor autenticados)
             if (dto.nomeNaoUsuario() == null || dto.nomeNaoUsuario().isBlank()) {
                 throw new BusinessRuleException("Para reservas de clientes não cadastrados, o nome do cliente deve ser informado.");
             }
@@ -192,15 +202,8 @@ public class AgendamentoService {
             throw new BusinessRuleException("O barbeiro selecionado está inativo.");
         }
 
-        // Resolução de Serviço(s) — suporta 1 ou múltiplos serviços combinados no mesmo agendamento
-        Set<Long> idsServicos = new LinkedHashSet<>();
-        if (dto.servicoIds() != null) {
-            dto.servicoIds().stream().filter(id -> id != null).forEach(idsServicos::add);
-        }
-        if (dto.servicoId() != null) {
-            idsServicos.add(dto.servicoId());
-        }
-
+        // Resolução de Serviço(s) — deduplica e limita quantidade por agendamento
+        Set<Long> idsServicos = extrairServicosUnicosLimitados(dto.servicoIds(), dto.servicoId());
         if (idsServicos.isEmpty()) {
             throw new BusinessRuleException("Selecione pelo menos um serviço para realizar o agendamento.");
         }
@@ -216,20 +219,20 @@ public class AgendamentoService {
         }
         ServicoModel servicoPrincipal = servicosSelecionados.get(0);
         int duracaoMinutos = servicosSelecionados.stream()
-                .mapToInt(s -> s.getDuracaoMinutos() != null ? s.getDuracaoMinutos() : 30)
+                .mapToInt(s -> s.getDuracaoMinutos() != null && s.getDuracaoMinutos() > 0 ? s.getDuracaoMinutos() : 30)
                 .sum();
         BigDecimal preco = servicosSelecionados.stream()
                 .map(s -> s.getPreco() != null ? s.getPreco() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        String descricaoServicos = servicosSelecionados.stream()
+        String descricaoServicos = truncarSeguro(servicosSelecionados.stream()
                 .map(ServicoModel::getNome)
-                .collect(Collectors.joining(" + "));
+                .collect(Collectors.joining(" + ")), 500);
 
         LocalDateTime inicio = dto.dataHora();
         LocalDateTime fim = inicio.plusMinutes(duracaoMinutos);
 
         // Regra 0: Valida se o horário solicitado respeita o expediente e o intervalo de pausa do barbeiro
-        validarDentroDoExpedienteEPausa(barbeiro, inicio.toLocalTime(), fim.toLocalTime());
+        validarDentroDoExpedienteEPausa(barbeiro, inicio, fim);
 
         // Regra 0.1: Verifica se há bloqueio pontual de agenda / folga para o barbeiro no intervalo
         if (bloqueioAgendaRepository != null
@@ -240,10 +243,10 @@ public class AgendamentoService {
         // Regra 1: Limite diário de agendamento por dia do cliente com o mesmo barbeiro (apenas para cliente cadastrado)
         if (cliente != null) {
             LocalDateTime inicioDia = dto.dataHora().toLocalDate().atStartOfDay();
-            LocalDateTime fimDia = dto.dataHora().toLocalDate().atTime(23, 59, 59);
+            LocalDateTime fimDiaExclusivo = dto.dataHora().toLocalDate().plusDays(1).atStartOfDay();
 
             boolean clienteJaAgendadoHoje = agendamentoRepository.existsByClienteIdAndBarbeiroIdAndDiaLimit(
-                    cliente.getId(), dto.barbeiroId(), inicioDia, fimDia, StatusAgendamento.AGENDADO);
+                    cliente.getId(), dto.barbeiroId(), inicioDia, fimDiaExclusivo, StatusAgendamento.AGENDADO);
 
             if (clienteJaAgendadoHoje) {
                 throw new BusinessRuleException("Cliente já possui um agendamento marcado para este dia com este barbeiro.");
@@ -269,8 +272,8 @@ public class AgendamentoService {
                 .dataHoraFim(fim)
                 .preco(preco)
                 .status(StatusAgendamento.AGENDADO)
-                .nomeNaoUsuario(isGestor ? dto.nomeNaoUsuario() : null)
-                .telefoneNaoUsuario(isGestor ? dto.telefoneNaoUsuario() : null)
+                .nomeNaoUsuario(podeAgendarSemConta && cliente == null ? dto.nomeNaoUsuario().trim() : null)
+                .telefoneNaoUsuario(podeAgendarSemConta && cliente == null ? dto.telefoneNaoUsuario() : null)
                 .build();
 
         AgendamentoModel salvo = agendamentoRepository.save(agendamento);
@@ -322,8 +325,10 @@ public class AgendamentoService {
         AgendamentoModel agendamento = agendamentoRepository.findById(agendamentoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
 
-        if (!isGestor && !agendamento.getBarbeiro().getEmail().equalsIgnoreCase(emailSolicitante)) {
-            throw new BusinessRuleException("Você só pode alterar agendamentos da sua própria agenda.");
+        String emailBarbeiro = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(agendamento.getBarbeiro().getEmail());
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
+        if (!isGestor && (emailBarbeiro == null || !emailBarbeiro.equals(emailNormalizado))) {
+            throw new org.springframework.security.access.AccessDeniedException("Você só pode alterar agendamentos da sua própria agenda.");
         }
 
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
@@ -340,7 +345,7 @@ public class AgendamentoService {
         LocalDateTime novoInicio = dto.novaDataHora();
         LocalDateTime novoFim = novoInicio.plusMinutes(duracao);
 
-        validarDentroDoExpedienteEPausa(barbeiro, novoInicio.toLocalTime(), novoFim.toLocalTime());
+        validarDentroDoExpedienteEPausa(barbeiro, novoInicio, novoFim);
 
         if (bloqueioAgendaRepository != null
                 && bloqueioAgendaRepository.existsConflitoBloqueio(barbeiro.getId(), novoInicio, novoFim)) {
@@ -357,7 +362,7 @@ public class AgendamentoService {
         String papel = isGestor ? "Gestor" : "Barbeiro";
         agendamento.setDataHora(novoInicio);
         agendamento.setDataHoraFim(novoFim);
-        agendamento.setNotaAlteracao("Alterado pelo " + papel + " (" + emailSolicitante + "): " + dto.notaAlteracao());
+        agendamento.setNotaAlteracao(truncarSeguro("Alterado pelo " + papel + ": " + dto.notaAlteracao().trim(), 500));
 
         return agendamentoRepository.save(agendamento);
     }
@@ -367,8 +372,10 @@ public class AgendamentoService {
         AgendamentoModel agendamento = agendamentoRepository.findById(agendamentoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
 
-        if (!isGestor && !agendamento.getBarbeiro().getEmail().equalsIgnoreCase(emailSolicitante)) {
-            throw new BusinessRuleException("Você só pode cancelar agendamentos da sua própria agenda.");
+        String emailBarbeiro = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(agendamento.getBarbeiro().getEmail());
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
+        if (!isGestor && (emailBarbeiro == null || !emailBarbeiro.equals(emailNormalizado))) {
+            throw new org.springframework.security.access.AccessDeniedException("Você só pode cancelar agendamentos da sua própria agenda.");
         }
 
         if (agendamento.getStatus() == StatusAgendamento.CANCELADO) {
@@ -383,7 +390,7 @@ public class AgendamentoService {
 
         String papel = isGestor ? "Gestor" : "Barbeiro";
         agendamento.setStatus(StatusAgendamento.CANCELADO);
-        agendamento.setNotaAlteracao("Cancelado pelo " + papel + ". Motivo: " + dto.motivo());
+        agendamento.setNotaAlteracao(truncarSeguro("Cancelado pelo " + papel + ". Motivo: " + dto.motivo().trim(), 500));
 
         AgendamentoModel salvo = agendamentoRepository.save(agendamento);
         eventPublisher.publishEvent(criarEventoCancelamento(salvo));
@@ -426,8 +433,10 @@ public class AgendamentoService {
         AgendamentoModel agendamento = agendamentoRepository.findById(agendamentoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
 
-        if (!isGestor && !agendamento.getBarbeiro().getEmail().equalsIgnoreCase(emailSolicitante)) {
-            throw new BusinessRuleException("Você só pode registrar ausência em agendamentos da sua própria agenda.");
+        String emailBarbeiro = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(agendamento.getBarbeiro().getEmail());
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
+        if (!isGestor && (emailBarbeiro == null || !emailBarbeiro.equals(emailNormalizado))) {
+            throw new org.springframework.security.access.AccessDeniedException("Você só pode registrar ausência em agendamentos da sua própria agenda.");
         }
 
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
@@ -437,7 +446,7 @@ public class AgendamentoService {
         String papel = isGestor ? "Gestor" : "Barbeiro";
         String detalhe = (observacao != null && !observacao.isBlank()) ? observacao.trim() : "Cliente não compareceu no horário agendado";
         agendamento.setStatus(StatusAgendamento.NAO_COMPARECEU);
-        agendamento.setNotaAlteracao("No-Show registrado pelo " + papel + " (" + emailSolicitante + "): " + detalhe);
+        agendamento.setNotaAlteracao(truncarSeguro("No-Show registrado pelo " + papel + ": " + detalhe, 500));
 
         return agendamentoRepository.save(agendamento);
     }
@@ -452,8 +461,10 @@ public class AgendamentoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
 
         BarbeiroModel barbeiro = agendamento.getBarbeiro();
-        if (!isGestor && !barbeiro.getEmail().equalsIgnoreCase(emailSolicitante)) {
-            throw new BusinessRuleException("Você só pode concluir atendimentos da sua própria agenda.");
+        String emailBarbeiro = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(barbeiro.getEmail());
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
+        if (!isGestor && (emailBarbeiro == null || !emailBarbeiro.equals(emailNormalizado))) {
+            throw new org.springframework.security.access.AccessDeniedException("Você só pode concluir atendimentos da sua própria agenda.");
         }
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
             throw new BusinessRuleException("Apenas agendamentos com status AGENDADO podem ser concluídos.");
@@ -483,9 +494,11 @@ public class AgendamentoService {
         BigDecimal valorComissao = valorPago.multiply(percentual).divide(CEM, 2, RoundingMode.HALF_UP);
 
         ClienteModel cliente = agendamento.getCliente();
-        String nomeServicoSnapshot = (agendamento.getDescricaoServicos() != null && !agendamento.getDescricaoServicos().isBlank())
-                ? agendamento.getDescricaoServicos()
-                : (servico != null ? servico.getNome() : "Atendimento avulso");
+        String nomeServicoSnapshot = truncarSeguro(
+                (agendamento.getDescricaoServicos() != null && !agendamento.getDescricaoServicos().isBlank())
+                        ? agendamento.getDescricaoServicos()
+                        : (servico != null ? servico.getNome() : "Atendimento avulso"),
+                500);
 
         AtendimentoHistoricoModel historico = AtendimentoHistoricoModel.builder()
                 .agendamentoId(agendamento.getId())
@@ -503,13 +516,20 @@ public class AgendamentoService {
                 .formaPagamento(dto.formaPagamento())
                 .percentualComissao(percentual)
                 .valorComissao(valorComissao)
-                .concluidoPor(emailSolicitante)
+                .concluidoPor(emailNormalizado != null ? emailNormalizado : emailSolicitante)
                 .build();
 
         agendamento.setStatus(StatusAgendamento.CONCLUIDO);
         agendamentoRepository.save(agendamento);
 
         return historicoRepository.save(historico);
+    }
+
+    private String truncarSeguro(String valor, int maxLength) {
+        if (valor == null || valor.length() <= maxLength) {
+            return valor;
+        }
+        return valor.substring(0, maxLength);
     }
 
     @Transactional(readOnly = true)
@@ -520,80 +540,113 @@ public class AgendamentoService {
 
     @Transactional(readOnly = true)
     public List<LocalTime> calcularHorariosDisponiveis(Long barbeiroId, List<Long> servicoIds, LocalDate data) {
+        if (barbeiroId == null || data == null) {
+            throw new BusinessRuleException("Barbeiro e data são obrigatórios para consultar disponibilidade.");
+        }
+
+        BarbeiroModel barbeiro = barbeiroService.buscarPorId(barbeiroId)
+                .filter(b -> Boolean.TRUE.equals(b.getAtivo()))
+                .orElseThrow(() -> new ResourceNotFoundException("Barbeiro ativo não encontrado."));
+
+        Set<Long> idsUnicos = extrairServicosUnicosLimitados(servicoIds, null);
         int duracaoMinutos = 30;
-        if (servicoIds != null && !servicoIds.isEmpty()) {
+        if (!idsUnicos.isEmpty()) {
             int soma = 0;
-            for (Long sId : servicoIds) {
-                if (sId == null) continue;
+            for (Long sId : idsUnicos) {
                 ServicoModel servico = servicoService.buscarPorId(sId)
                         .orElseThrow(() -> new ResourceNotFoundException("Serviço não encontrado: " + sId));
-                soma += servico.getDuracaoMinutos() != null ? servico.getDuracaoMinutos() : 30;
+                if (Boolean.FALSE.equals(servico.getAtivo())) {
+                    throw new BusinessRuleException("O serviço selecionado está inativo: " + servico.getNome());
+                }
+                soma += (servico.getDuracaoMinutos() != null && servico.getDuracaoMinutos() > 0)
+                        ? servico.getDuracaoMinutos()
+                        : 30;
             }
             if (soma > 0) {
                 duracaoMinutos = soma;
             }
         }
 
-        BarbeiroModel barbeiro = barbeiroService.buscarPorId(barbeiroId).orElse(null);
-
-        LocalTime inicioExpediente = (barbeiro != null && barbeiro.getHorarioInicioExpediente() != null)
+        LocalTime inicioExpediente = barbeiro.getHorarioInicioExpediente() != null
                 ? barbeiro.getHorarioInicioExpediente()
                 : BarbeiroModel.EXPEDIENTE_INICIO_PADRAO;
-        LocalTime fimExpediente = (barbeiro != null && barbeiro.getHorarioFimExpediente() != null)
+        LocalTime fimExpediente = barbeiro.getHorarioFimExpediente() != null
                 ? barbeiro.getHorarioFimExpediente()
                 : BarbeiroModel.EXPEDIENTE_FIM_PADRAO;
 
-        LocalTime inicioPausa = barbeiro != null ? barbeiro.getHorarioInicioPausa() : null;
-        LocalTime fimPausa = barbeiro != null ? barbeiro.getHorarioFimPausa() : null;
+        LocalTime inicioPausa = barbeiro.getHorarioInicioPausa();
+        LocalTime fimPausa = barbeiro.getHorarioFimPausa();
 
         LocalDateTime inicioDia = data.atStartOfDay();
-        LocalDateTime fimDia = data.atTime(23, 59, 59);
+        LocalDateTime fimDiaExclusivo = data.plusDays(1).atStartOfDay();
 
-        List<AgendamentoModel> agendamentos = agendamentoRepository.findByBarbeiroIdAndDataHoraBetweenAndStatus(
-                barbeiroId, inicioDia, fimDia, StatusAgendamento.AGENDADO);
+        List<AgendamentoModel> agendamentos = agendamentoRepository.findByBarbeiroIdAndPeriodoAndStatus(
+                barbeiroId, inicioDia, fimDiaExclusivo, StatusAgendamento.AGENDADO);
 
         List<BloqueioAgendaModel> bloqueios = bloqueioAgendaRepository != null
-                ? bloqueioAgendaRepository.findByBarbeiroIdNoPeriodo(barbeiroId, inicioDia, fimDia)
+                ? bloqueioAgendaRepository.findByBarbeiroIdNoPeriodo(barbeiroId, inicioDia, fimDiaExclusivo)
                 : List.of();
 
         List<LocalTime> horariosLivres = new ArrayList<>();
-        LocalTime slot = inicioExpediente;
+        LocalDateTime slotInicio = data.atTime(inicioExpediente);
+        LocalDateTime limiteExpediente = data.atTime(fimExpediente);
+        if (!limiteExpediente.isAfter(slotInicio)) {
+            return horariosLivres;
+        }
+
+        LocalDateTime pausaInicioDt = (inicioPausa != null && fimPausa != null) ? data.atTime(inicioPausa) : null;
+        LocalDateTime pausaFimDt = (inicioPausa != null && fimPausa != null) ? data.atTime(fimPausa) : null;
         LocalDateTime agoraBrasilia = LocalDateTime.now(dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication.ZONE_BRASILIA);
 
-        while (!slot.plusMinutes(duracaoMinutos).isAfter(fimExpediente)) {
-            LocalTime slotFimTime = slot.plusMinutes(duracaoMinutos);
-            LocalDateTime slotInicio = data.atTime(slot);
-            LocalDateTime slotFim = slotInicio.plusMinutes(duracaoMinutos);
+        while (!slotInicio.plusMinutes(duracaoMinutos).isAfter(limiteExpediente)) {
+            final LocalDateTime inicioAtual = slotInicio;
+            final LocalDateTime slotFim = inicioAtual.plusMinutes(duracaoMinutos);
 
-            // Verifica se o slot é no passado caso a data seja hoje
-            boolean noPassado = slotInicio.isBefore(agoraBrasilia);
+            boolean noPassado = inicioAtual.isBefore(agoraBrasilia);
 
-            // Verifica se o slot conflita com o intervalo de pausa/almoço do barbeiro
-            boolean emHorarioDePausa = (inicioPausa != null && fimPausa != null)
-                    && slot.isBefore(fimPausa)
-                    && slotFimTime.isAfter(inicioPausa);
+            boolean emHorarioDePausa = pausaInicioDt != null
+                    && inicioAtual.isBefore(pausaFimDt)
+                    && slotFim.isAfter(pausaInicioDt);
 
-            // Verifica se o slot conflita com algum bloqueio pontual de agenda/folga do barbeiro
             boolean emBloqueio = bloqueios.stream().anyMatch(b ->
-                    slotInicio.isBefore(b.getDataHoraFim()) && slotFim.isAfter(b.getDataHoraInicio()));
+                    inicioAtual.isBefore(b.getDataHoraFim()) && slotFim.isAfter(b.getDataHoraInicio()));
 
             boolean ocupado = agendamentos.stream().anyMatch(a -> {
                 LocalDateTime aInicio = a.getDataHora();
                 LocalDateTime aFim = a.getDataHoraFim() != null ? a.getDataHoraFim() : a.getDataHora().plusMinutes(30);
-                return slotInicio.isBefore(aFim) && slotFim.isAfter(aInicio);
+                return inicioAtual.isBefore(aFim) && slotFim.isAfter(aInicio);
             });
 
             if (!noPassado && !emHorarioDePausa && !emBloqueio && !ocupado) {
-                horariosLivres.add(slot);
+                horariosLivres.add(inicioAtual.toLocalTime());
             }
 
-            slot = slot.plusMinutes(30);
+            slotInicio = slotInicio.plusMinutes(30);
         }
 
         return horariosLivres;
     }
 
-    private void validarDentroDoExpedienteEPausa(BarbeiroModel barbeiro, LocalTime inicioSlot, LocalTime fimSlot) {
+    private Set<Long> extrairServicosUnicosLimitados(List<Long> servicoIds, Long servicoIdUnico) {
+        if (servicoIds != null && servicoIds.size() > MAX_IDS_BRUTOS_REQUISICAO) {
+            throw new BusinessRuleException(
+                    "Quantidade máxima de parâmetros de serviço excedida (máx. " + MAX_IDS_BRUTOS_REQUISICAO + ").");
+        }
+        Set<Long> idsUnicos = new LinkedHashSet<>();
+        if (servicoIds != null) {
+            servicoIds.stream().filter(Objects::nonNull).forEach(idsUnicos::add);
+        }
+        if (servicoIdUnico != null) {
+            idsUnicos.add(servicoIdUnico);
+        }
+        if (idsUnicos.size() > MAX_SERVICOS_POR_AGENDAMENTO) {
+            throw new BusinessRuleException(
+                    "É permitido selecionar no máximo " + MAX_SERVICOS_POR_AGENDAMENTO + " serviços distintos por agendamento.");
+        }
+        return idsUnicos;
+    }
+
+    private void validarDentroDoExpedienteEPausa(BarbeiroModel barbeiro, LocalDateTime inicio, LocalDateTime fim) {
         LocalTime inicioExpediente = (barbeiro != null && barbeiro.getHorarioInicioExpediente() != null)
                 ? barbeiro.getHorarioInicioExpediente()
                 : BarbeiroModel.EXPEDIENTE_INICIO_PADRAO;
@@ -601,8 +654,11 @@ public class AgendamentoService {
                 ? barbeiro.getHorarioFimExpediente()
                 : BarbeiroModel.EXPEDIENTE_FIM_PADRAO;
 
-        // Verifica também se o serviço cruzou a meia-noite (fimSlot < inicioSlot)
-        if (fimSlot.isBefore(inicioSlot) || inicioSlot.isBefore(inicioExpediente) || fimSlot.isAfter(fimExpediente)) {
+        LocalTime inicioSlot = inicio.toLocalTime();
+        LocalTime fimSlot = fim.toLocalTime();
+        boolean cruzouDia = !fim.toLocalDate().equals(inicio.toLocalDate());
+
+        if (cruzouDia || fimSlot.isBefore(inicioSlot) || inicioSlot.isBefore(inicioExpediente) || fimSlot.isAfter(fimExpediente)) {
             throw new BusinessRuleException(String.format(
                     "O horário solicitado (%s às %s) está fora do expediente do barbeiro (%s às %s).",
                     inicioSlot, fimSlot, inicioExpediente, fimExpediente));

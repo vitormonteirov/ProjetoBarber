@@ -58,7 +58,9 @@ public class BarbeiroModel {
     public static final LocalTime PAUSA_FIM_PADRAO = LocalTime.of(13, 0);
 
     @PrePersist
+    @PreUpdate
     void aplicarPadroes() {
+        this.email = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(this.email);
         if (ativo == null) ativo = true;
         if (percentualComissao == null) percentualComissao = PERCENTUAL_COMISSAO_PADRAO;
         if (horarioInicioExpediente == null) horarioInicioExpediente = EXPEDIENTE_INICIO_PADRAO;

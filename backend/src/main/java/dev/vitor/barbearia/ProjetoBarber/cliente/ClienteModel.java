@@ -23,4 +23,13 @@ public class ClienteModel {
     @Builder.Default
     @Column(nullable = false)
     private Boolean ativo = true;
+
+    @PrePersist
+    @PreUpdate
+    void normalizarEmail() {
+        this.email = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(this.email);
+        if (this.ativo == null) {
+            this.ativo = true;
+        }
+    }
 }

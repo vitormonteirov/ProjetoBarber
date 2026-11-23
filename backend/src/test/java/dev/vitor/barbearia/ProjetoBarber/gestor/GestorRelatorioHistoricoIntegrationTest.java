@@ -140,4 +140,67 @@ class GestorRelatorioHistoricoIntegrationTest {
         assertEquals(new BigDecimal("52.25"), simulacao.comissaoCalculada()); // 55% de 95.00
         assertEquals(new BigDecimal("42.75"), simulacao.liquidoBarbearia());
     }
+
+    @Test
+    @DisplayName("Deve usar intervalo semiaberto >= inicio AND < fimExclusivo sem contaminar relatório com agendamentos das 00:00 do dia seguinte no PostgreSQL")
+    void deveExcluirAgendamentosDaMeiaNoiteDoDiaSeguinteNoRelatorioPeriodo() {
+        BarbeiroModel barbeiro = barbeiroService.criar(
+                new BarbeiroDTO("Barbeiro Limite", "limite.pg@barber.com", "11988887777"));
+        ServicoModel servico = servicoService.criar(
+                new ServicoDTO("Corte Limite", "Teste precisão PostgreSQL", new BigDecimal("50.00"), 30));
+
+        LocalDate dataInicio = LocalDate.now().plusDays(1);
+        LocalDate dataFim = dataInicio.plusDays(1);
+
+        // Dentro do período: último microssegundo aceito pelo TIMESTAMP(6) do PostgreSQL no dia final
+        LocalDateTime ultimoMicrossegundoDoDiaFim = dataFim.atTime(23, 59, 59, 999_999_000);
+        // Fora do período: exatamente 00:00:00 do dia posterior a dataFim (que .minusNanos(1) + BETWEEN contaminaria no Postgres)
+        LocalDateTime meiaNoiteDiaSeguinte = dataFim.plusDays(1).atStartOfDay();
+
+        agendamentoRepository.save(AgendamentoModel.builder()
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(ultimoMicrossegundoDoDiaFim)
+                .dataHoraFim(ultimoMicrossegundoDoDiaFim.plusMinutes(30))
+                .preco(servico.getPreco())
+                .status(StatusAgendamento.AGENDADO)
+                .nomeNaoUsuario("Cliente No Limite")
+                .build());
+
+        agendamentoRepository.save(AgendamentoModel.builder()
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(meiaNoiteDiaSeguinte)
+                .dataHoraFim(meiaNoiteDiaSeguinte.plusMinutes(30))
+                .preco(servico.getPreco())
+                .status(StatusAgendamento.AGENDADO)
+                .nomeNaoUsuario("Cliente Dia Seguinte Agendado")
+                .build());
+
+        agendamentoRepository.save(AgendamentoModel.builder()
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(meiaNoiteDiaSeguinte)
+                .dataHoraFim(meiaNoiteDiaSeguinte.plusMinutes(30))
+                .preco(servico.getPreco())
+                .status(StatusAgendamento.CANCELADO)
+                .nomeNaoUsuario("Cliente Dia Seguinte Cancelado")
+                .build());
+
+        agendamentoRepository.save(AgendamentoModel.builder()
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(meiaNoiteDiaSeguinte)
+                .dataHoraFim(meiaNoiteDiaSeguinte.plusMinutes(30))
+                .preco(servico.getPreco())
+                .status(StatusAgendamento.NAO_COMPARECEU)
+                .nomeNaoUsuario("Cliente Dia Seguinte No-Show")
+                .build());
+
+        RelatorioPeriodoDTO relatorio = dashboardService.obterRelatorioPeriodo(dataInicio, dataFim);
+
+        assertEquals(1L, relatorio.agendamentosPendentesNoPeriodo());
+        assertEquals(0L, relatorio.agendamentosCanceladosNoPeriodo());
+        assertEquals(0L, relatorio.agendamentosNaoCompareceuNoPeriodo());
+    }
 }

@@ -5,6 +5,7 @@ import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.security.TokenService;
 import dev.vitor.barbearia.ProjetoBarber.usuario.Role;
+import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioModel;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,31 +27,36 @@ public class AuthService {
 
     @Transactional
     public LoginResponseDTO registrar(RegistroDTO dto) {
-        if (usuarioRepository.existsByEmail(dto.email())) {
+        String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
+        if (emailNormalizado == null || usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
             throw new BusinessRuleException("Já existe um usuário cadastrado com este e-mail.");
         }
 
         // Regra de Segurança: Todo usuário que se cadastra publicamente é estritamente ROLE_CLIENTE por padrão
         UsuarioModel usuario = UsuarioModel.builder()
-                .nome(dto.nome())
-                .email(dto.email())
+                .nome(dto.nome().trim())
+                .email(emailNormalizado)
                 .senha(passwordEncoder.encode(dto.senha()))
                 .role(Role.ROLE_CLIENTE)
                 .ativo(true)
+                .tokenVersion(0)
                 .build();
 
         UsuarioModel salvo = usuarioRepository.save(usuario);
 
         // Sincroniza entidade ClienteModel
-        String telefone = dto.telefone() != null ? dto.telefone() : "11999999999";
-        clienteService.criar(new ClienteDTO(dto.nome(), telefone, dto.email()));
+        String telefone = (dto.telefone() != null && !dto.telefone().isBlank())
+                ? dto.telefone().trim()
+                : "11999999999";
+        clienteService.criar(new ClienteDTO(dto.nome().trim(), telefone, emailNormalizado));
 
         String token = tokenService.gerarToken(salvo);
         return new LoginResponseDTO(token, salvo.getId(), salvo.getNome(), salvo.getEmail(), salvo.getRole());
     }
 
     public LoginResponseDTO login(LoginDTO dto) {
-        var authToken = new UsernamePasswordAuthenticationToken(dto.email(), dto.senha());
+        String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
+        var authToken = new UsernamePasswordAuthenticationToken(emailNormalizado, dto.senha());
         var authentication = authenticationManager.authenticate(authToken);
 
         UsuarioModel usuario = (UsuarioModel) authentication.getPrincipal();
@@ -61,7 +67,8 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public LoginResponseDTO renovarSessao(String email) {
-        UsuarioModel usuario = usuarioRepository.findByEmail(email)
+        String emailNormalizado = SecurityUtils.normalizeEmail(email);
+        UsuarioModel usuario = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
                 .orElseThrow(() -> new dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException("Usuário não encontrado."));
         if (Boolean.FALSE.equals(usuario.getAtivo())) {
             throw new org.springframework.security.access.AccessDeniedException("Sua conta está desativada.");
@@ -72,12 +79,23 @@ public class AuthService {
 
     @Transactional
     public void alterarSenha(String email, AlterarSenhaDTO dto) {
-        UsuarioModel usuario = usuarioRepository.findByEmail(email)
+        String emailNormalizado = SecurityUtils.normalizeEmail(email);
+        UsuarioModel usuario = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
                 .orElseThrow(() -> new dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException("Usuário não encontrado."));
         if (!passwordEncoder.matches(dto.senhaAtual(), usuario.getSenha())) {
             throw new BusinessRuleException("A senha atual informada está incorreta.");
         }
         usuario.setSenha(passwordEncoder.encode(dto.novaSenha()));
+        usuario.incrementarTokenVersion();
         usuarioRepository.save(usuario);
+    }
+
+    @Transactional
+    public void revogarSessoes(String email) {
+        String emailNormalizado = SecurityUtils.normalizeEmail(email);
+        usuarioRepository.findByEmailIgnoreCase(emailNormalizado).ifPresent(usuario -> {
+            usuario.incrementarTokenVersion();
+            usuarioRepository.save(usuario);
+        });
     }
 }

@@ -25,7 +25,8 @@ import java.time.LocalDateTime;
         uniqueConstraints = @UniqueConstraint(name = "uk_historico_agendamento", columnNames = "agendamento_id"),
         indexes = {
                 @Index(name = "idx_historico_data", columnList = "data_hora_atendimento"),
-                @Index(name = "idx_historico_barbeiro", columnList = "barbeiro_id, data_hora_atendimento")
+                @Index(name = "idx_historico_barbeiro", columnList = "barbeiro_id, data_hora_atendimento"),
+                @Index(name = "idx_historico_cliente_id", columnList = "cliente_id")
         }
 )
 @Getter
@@ -50,7 +51,7 @@ public class AtendimentoHistoricoModel {
     @Column(name = "servico_id", updatable = false)
     private Long servicoId;
 
-    @Column(name = "servico_nome", nullable = false, updatable = false)
+    @Column(name = "servico_nome", nullable = false, length = 500, updatable = false)
     private String servicoNome;
 
     @Column(name = "cliente_id", updatable = false)

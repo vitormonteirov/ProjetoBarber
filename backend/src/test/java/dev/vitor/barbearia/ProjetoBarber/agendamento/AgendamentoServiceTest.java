@@ -257,7 +257,7 @@ class AgendamentoServiceTest {
 
         when(servicoService.buscarPorId(2L)).thenReturn(Optional.of(servico30Min));
         when(barbeiroService.buscarPorId(1L)).thenReturn(Optional.of(barbeiro));
-        when(agendamentoRepository.findByBarbeiroIdAndDataHoraBetweenAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
+        when(agendamentoRepository.findByBarbeiroIdAndPeriodoAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
                 .thenReturn(java.util.List.of());
 
         java.util.List<java.time.LocalTime> slots = agendamentoService.calcularHorariosDisponiveis(
@@ -346,7 +346,7 @@ class AgendamentoServiceTest {
                         .build();
 
         when(barbeiroService.buscarPorId(1L)).thenReturn(Optional.of(barbeiro));
-        when(agendamentoRepository.findByBarbeiroIdAndDataHoraBetweenAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
+        when(agendamentoRepository.findByBarbeiroIdAndPeriodoAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
                 .thenReturn(java.util.List.of());
         when(bloqueioAgendaRepository.findByBarbeiroIdNoPeriodo(eq(1L), any(), any()))
                 .thenReturn(java.util.List.of(bloqueio));
@@ -416,5 +416,63 @@ class AgendamentoServiceTest {
 
         verify(historicoRepository, times(1)).countConcluidosPorClienteIds(java.util.Set.of(1L));
         verify(agendamentoRepository, times(1)).countPorClienteIdsEStatus(java.util.Set.of(1L), StatusAgendamento.NAO_COMPARECEU);
+    }
+
+    @Test
+    @DisplayName("Não deve entrar em loop infinito na meia-noite e deve deduplicar servicoIds repetidos na disponibilidade")
+    void deveEvitarLoopInfinitoNaMeiaNoiteEDeduplicarServicoIds() {
+        barbeiro.setHorarioInicioExpediente(java.time.LocalTime.of(22, 0));
+        barbeiro.setHorarioFimExpediente(java.time.LocalTime.of(23, 30));
+        barbeiro.setHorarioInicioPausa(null);
+        barbeiro.setHorarioFimPausa(null);
+
+        ServicoModel servicoLongo = ServicoModel.builder()
+                .id(10L).nome("Combo Longo").duracaoMinutos(120).preco(new BigDecimal("100.00")).ativo(true).build();
+
+        when(barbeiroService.buscarPorId(1L)).thenReturn(Optional.of(barbeiro));
+        when(servicoService.buscarPorId(10L)).thenReturn(Optional.of(servicoLongo));
+        when(agendamentoRepository.findByBarbeiroIdAndPeriodoAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
+                .thenReturn(java.util.List.of());
+
+        java.util.List<Long> duplicados = java.util.Collections.nCopies(12, 10L);
+
+        java.util.List<java.time.LocalTime> slots = assertTimeoutPreemptively(
+                java.time.Duration.ofSeconds(2),
+                () -> agendamentoService.calcularHorariosDisponiveis(1L, duplicados, java.time.LocalDate.now().plusDays(2))
+        );
+
+        assertTrue(slots.isEmpty(), "Combo de 120min em expediente de 90min (22:00-23:30) não deve gerar slots nem entrar em loop");
+        verify(servicoService, times(1)).buscarPorId(10L);
+    }
+
+    @Test
+    @DisplayName("Deve rejeitar consulta de disponibilidade para barbeiro inativo/inexistente e excesso de serviços únicos")
+    void deveRejeitarBarbeiroInativoOuInexistenteEExcessoDeServicos() {
+        when(barbeiroService.buscarPorId(99L)).thenReturn(Optional.empty());
+        assertThrows(dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException.class,
+                () -> agendamentoService.calcularHorariosDisponiveis(99L, java.util.List.of(1L), java.time.LocalDate.now().plusDays(1)));
+
+        barbeiro.setAtivo(false);
+        when(barbeiroService.buscarPorId(1L)).thenReturn(Optional.of(barbeiro));
+        assertThrows(dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException.class,
+                () -> agendamentoService.calcularHorariosDisponiveis(1L, java.util.List.of(1L), java.time.LocalDate.now().plusDays(1)));
+
+        barbeiro.setAtivo(true);
+        java.util.List<Long> onzeServicosUnicos = java.util.List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L);
+        assertThrows(BusinessRuleException.class,
+                () -> agendamentoService.calcularHorariosDisponiveis(1L, onzeServicosUnicos, java.time.LocalDate.now().plusDays(1)));
+    }
+
+    @Test
+    @DisplayName("Usuário comum sem permissão de staff não pode agendar informando nomeNaoUsuario nem sem e-mail autenticado")
+    void clienteComumNaoPodeAgendarComNomeSemLogin() {
+        AgendamentoDTO dtoAvulso = new AgendamentoDTO(null, 1L, 1L, horarioFuturo, "Walk-in Cliente", "11999990000");
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> agendamentoService.agendar(dtoAvulso, "joao@barber.com", false));
+
+        AgendamentoDTO dtoSemLogin = new AgendamentoDTO(1L, 1L, 1L, horarioFuturo);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> agendamentoService.agendar(dtoSemLogin, null, false));
     }
 }

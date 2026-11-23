@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -58,14 +59,13 @@ public class AgendamentoController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('CLIENTE', 'GESTOR')")
+    @PreAuthorize("hasAnyRole('CLIENTE', 'BARBEIRO', 'GESTOR')")
     public ResponseEntity<AgendamentoResponseDTO> agendar(
             @RequestBody @Valid AgendamentoDTO dto,
             @AuthenticationPrincipal UserDetails userDetails) {
-        boolean isGestor = userDetails != null && userDetails.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_GESTOR".equals(a.getAuthority()));
-        String emailSolicitante = userDetails != null ? userDetails.getUsername() : null;
-        AgendamentoModel model = agendamentoService.agendar(dto, emailSolicitante, isGestor);
+        SecurityUtils.requireAuthenticated(userDetails);
+        boolean podeAgendarSemConta = SecurityUtils.isBarbeiroOuGestor(userDetails);
+        AgendamentoModel model = agendamentoService.agendar(dto, userDetails.getUsername(), podeAgendarSemConta);
         return ResponseEntity.status(HttpStatus.CREATED).body(agendamentoMapper.toResponseDTO(model));
     }
 
@@ -74,8 +74,7 @@ public class AgendamentoController {
     public ResponseEntity<AgendamentoResponseDTO> cancelar(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
-        boolean isGestor = userDetails != null && userDetails.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_GESTOR".equals(a.getAuthority()));
+        boolean isGestor = SecurityUtils.isGestor(userDetails);
         String emailSolicitante = userDetails != null ? userDetails.getUsername() : null;
         AgendamentoModel model = agendamentoService.cancelar(id, emailSolicitante, isGestor);
         return ResponseEntity.ok(agendamentoMapper.toResponseDTO(model));

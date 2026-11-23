@@ -33,7 +33,11 @@ ProjetoBarber/
 ## 🚀 Como Executar o Projeto
 
 ### 1. Back-end (API Spring Boot)
-1. Certifique-se de ter o **Java 21** instalado (em perfil `dev` utiliza H2 em memória no modo PostgreSQL; em `prod` utiliza **PostgreSQL 16**).
+1. Certifique-se de ter o **Java 21** instalado e o **Docker Desktop** ativo (ou um **PostgreSQL 16** local acessível em `localhost:5432`, banco `barber_db`).
+   - Para subir apenas o banco PostgreSQL localmente via Docker:
+     ```bash
+     docker compose up -d postgres
+     ```
 2. Navegue até a pasta do backend:
    ```bash
    cd backend
@@ -43,6 +47,7 @@ ProjetoBarber/
    ./mvnw spring-boot:run
    ```
    *(Ou no Windows via PowerShell: `.\mvnw.cmd spring-boot:run` ou pela sua IDE como IntelliJ).*
+   *(Os testes automatizados `.\mvnw.cmd test` utilizam **Testcontainers** com `postgres:16-alpine` via Docker).*
 4. A API estará disponível em: `http://localhost:8080/api`
 
 ### 2. Web (Next.js)

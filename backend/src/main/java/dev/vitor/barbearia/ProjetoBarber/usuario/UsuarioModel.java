@@ -43,6 +43,40 @@ public class UsuarioModel implements UserDetails {
     @Column(nullable = false)
     private Boolean ativo = true;
 
+    @Builder.Default
+    @Column(name = "token_version", nullable = false)
+    private Integer tokenVersion = 0;
+
+    @PrePersist
+    @PreUpdate
+    void normalizarCampos() {
+        if (this.email != null) {
+            this.email = SecurityUtils.normalizeEmail(this.email);
+        }
+        if (this.ativo == null) {
+            this.ativo = true;
+        }
+        if (this.tokenVersion == null) {
+            this.tokenVersion = 0;
+        }
+    }
+
+    public int getTokenVersionSeguro() {
+        return this.tokenVersion != null ? this.tokenVersion : 0;
+    }
+
+    public void incrementarTokenVersion() {
+        this.tokenVersion = getTokenVersionSeguro() + 1;
+    }
+
+    public boolean isGestor() {
+        return this.role == Role.ROLE_GESTOR;
+    }
+
+    public boolean isBarbeiro() {
+        return this.role == Role.ROLE_BARBEIRO;
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return List.of(new SimpleGrantedAuthority(role.name()));

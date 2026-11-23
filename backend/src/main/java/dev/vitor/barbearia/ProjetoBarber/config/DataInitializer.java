@@ -49,9 +49,6 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.gestor.nome:Gestor Principal}")
     private String gestorNome;
 
-    @Value("${spring.h2.console.enabled:false}")
-    private boolean h2ConsoleEnabled;
-
     @Value("${spring.datasource.url:}")
     private String datasourceUrl;
 
@@ -88,7 +85,6 @@ public class DataInitializer implements CommandLineRunner {
         validarConfiguracaoSeguranca(
                 isProd,
                 gestorJaExiste,
-                h2ConsoleEnabled,
                 datasourceUrl,
                 datasourcePassword,
                 jwtSecret,
@@ -100,7 +96,6 @@ public class DataInitializer implements CommandLineRunner {
     static void validarConfiguracaoSeguranca(
             boolean isProd,
             boolean gestorJaExiste,
-            boolean h2ConsoleEnabled,
             String datasourceUrl,
             String datasourcePassword,
             String jwtSecret,
@@ -108,13 +103,9 @@ public class DataInitializer implements CommandLineRunner {
             String gestorSenha) {
 
         if (isProd) {
-            if (h2ConsoleEnabled) {
+            if (datasourceUrl == null || !datasourceUrl.startsWith("jdbc:postgresql:")) {
                 throw new IllegalStateException(
-                        "[SECURITY FAIL-FAST] Console H2 (/h2-console) não pode estar habilitado no perfil prod.");
-            }
-            if (datasourceUrl != null && datasourceUrl.contains("jdbc:h2:")) {
-                throw new IllegalStateException(
-                        "[SECURITY FAIL-FAST] Banco H2 não é permitido no perfil prod. Configure DATABASE_URL para PostgreSQL.");
+                        "[SECURITY FAIL-FAST] DATABASE_URL inválida no perfil prod. Configure uma URL PostgreSQL (jdbc:postgresql://...).");
             }
             if (datasourcePassword == null || datasourcePassword.isBlank()
                     || KNOWN_INSECURE_PASSWORDS.contains(datasourcePassword)) {
@@ -142,14 +133,6 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         boolean alertaDetectado = false;
-        if (h2ConsoleEnabled) {
-            alertaDetectado = true;
-            log.warn("[SECURITY ALERT - DEV] O Console H2 (/h2-console) está HABILITADO. Nunca habilite em produção.");
-        }
-        if (datasourceUrl != null && datasourceUrl.contains("jdbc:h2:mem:")) {
-            alertaDetectado = true;
-            log.warn("[SECURITY ALERT - DEV] Banco H2 em memória detectado ({}).", datasourceUrl);
-        }
         if (datasourcePassword == null || datasourcePassword.isBlank()) {
             alertaDetectado = true;
             log.warn("[SECURITY ALERT - DEV] Banco de dados sem senha (permitido apenas em dev/test).");

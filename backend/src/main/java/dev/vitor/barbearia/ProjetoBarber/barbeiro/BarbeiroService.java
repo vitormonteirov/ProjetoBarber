@@ -57,14 +57,15 @@ public class BarbeiroService {
 
         validarExpedienteEPausa(inicioExp, fimExp, inicioPausa, fimPausa);
 
-        if (dto.email() != null && barbeiroRepository.existsByEmail(dto.email())) {
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(dto.email());
+        if (emailNormalizado != null && barbeiroRepository.existsByEmailIgnoreCase(emailNormalizado)) {
             throw new BusinessRuleException("Já existe um barbeiro cadastrado com este e-mail.");
         }
 
         BarbeiroModel barbeiro = BarbeiroModel.builder()
-                .nome(dto.nome())
-                .email(dto.email())
-                .telefone(dto.telefone())
+                .nome(dto.nome().trim())
+                .email(emailNormalizado)
+                .telefone(dto.telefone().trim())
                 .ativo(true)
                 .horarioInicioExpediente(inicioExp)
                 .horarioFimExpediente(fimExp)
@@ -86,27 +87,32 @@ public class BarbeiroService {
 
             validarExpedienteEPausa(inicioExp, fimExp, dto.horarioInicioPausa(), dto.horarioFimPausa());
 
-            String emailAnterior = barbeiro.getEmail();
-            boolean trocouEmail = emailAnterior == null || !emailAnterior.equalsIgnoreCase(dto.email());
-            if (trocouEmail && dto.email() != null) {
-                if (barbeiroRepository.existsByEmail(dto.email()) || usuarioRepository.existsByEmail(dto.email())) {
+            String emailAnterior = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(barbeiro.getEmail());
+            String emailNovo = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(dto.email());
+            boolean trocouEmail = emailAnterior == null
+                    ? emailNovo != null
+                    : !emailAnterior.equalsIgnoreCase(emailNovo);
+            if (trocouEmail && emailNovo != null) {
+                if (barbeiroRepository.existsByEmailIgnoreCase(emailNovo)
+                        || usuarioRepository.existsByEmailIgnoreCase(emailNovo)) {
                     throw new BusinessRuleException("Este e-mail já está em uso por outro profissional ou usuário.");
                 }
             }
 
-            barbeiro.setNome(dto.nome());
-            barbeiro.setEmail(dto.email());
-            barbeiro.setTelefone(dto.telefone());
+            barbeiro.setNome(dto.nome().trim());
+            barbeiro.setEmail(emailNovo);
+            barbeiro.setTelefone(dto.telefone().trim());
             barbeiro.setHorarioInicioExpediente(inicioExp);
             barbeiro.setHorarioFimExpediente(fimExp);
             barbeiro.setHorarioInicioPausa(dto.horarioInicioPausa());
             barbeiro.setHorarioFimPausa(dto.horarioFimPausa());
             BarbeiroModel salvo = barbeiroRepository.save(barbeiro);
 
-            if (emailAnterior != null && dto.email() != null && !emailAnterior.equalsIgnoreCase(dto.email())) {
-                usuarioRepository.findByEmail(emailAnterior).ifPresent(usuario -> {
-                    usuario.setEmail(dto.email());
-                    usuario.setNome(dto.nome());
+            if (emailAnterior != null && emailNovo != null && trocouEmail) {
+                usuarioRepository.findByEmailIgnoreCase(emailAnterior).ifPresent(usuario -> {
+                    usuario.setEmail(emailNovo);
+                    usuario.setNome(dto.nome().trim());
+                    usuario.incrementarTokenVersion();
                     usuarioRepository.save(usuario);
                 });
             }
@@ -169,8 +175,9 @@ public class BarbeiroService {
         barbeiroRepository.save(barbeiro);
 
         if (barbeiro.getEmail() != null) {
-            usuarioRepository.findByEmail(barbeiro.getEmail()).ifPresent(usuario -> {
+            usuarioRepository.findByEmailIgnoreCase(barbeiro.getEmail()).ifPresent(usuario -> {
                 usuario.setAtivo(false);
+                usuario.incrementarTokenVersion();
                 usuarioRepository.save(usuario);
             });
         }

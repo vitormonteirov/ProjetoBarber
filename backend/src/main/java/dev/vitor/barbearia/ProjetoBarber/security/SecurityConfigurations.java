@@ -37,9 +37,6 @@ public class SecurityConfigurations {
     private final UsuarioRepository usuarioRepository;
     private final Environment environment;
 
-    @Value("${spring.h2.console.enabled:false}")
-    private boolean h2ConsoleEnabled;
-
     @Value("${springdoc.swagger-ui.enabled:false}")
     private boolean swaggerUiEnabled;
 
@@ -54,13 +51,6 @@ public class SecurityConfigurations {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(req -> {
-                    // Console H2: bloqueado por padrão; liberado apenas se explicitamente ativado no ambiente local
-                    if (h2ConsoleEnabled) {
-                        req.requestMatchers("/h2-console/**").permitAll();
-                    } else {
-                        req.requestMatchers("/h2-console/**").denyAll();
-                    }
-
                     // Documentação OpenAPI / Swagger UI: desabilitada por padrão fora do perfil dev; se ativada em prod, restrita ao Gestor
                     if (swaggerUiEnabled || apiDocsEnabled) {
                         if (isProd) {
@@ -106,11 +96,7 @@ public class SecurityConfigurations {
                     req.anyRequest().authenticated();
                 })
                 .headers(headers -> {
-                    if (h2ConsoleEnabled) {
-                        headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin);
-                    } else {
-                        headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::deny);
-                    }
+                    headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::deny);
                     headers.contentTypeOptions(Customizer.withDefaults());
                 })
                 .addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class)
@@ -120,8 +106,11 @@ public class SecurityConfigurations {
 
     @Bean
     public UserDetailsService userDetailsService() {
-        return username -> usuarioRepository.findByEmail(username)
-                .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado: " + username));
+        return username -> {
+            String normalized = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(username);
+            return usuarioRepository.findByEmailIgnoreCase(normalized != null ? normalized : username)
+                    .orElseThrow(() -> new UsernameNotFoundException("Credenciais inválidas."));
+        };
     }
 
     @Bean

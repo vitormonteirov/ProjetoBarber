@@ -4,8 +4,7 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-brightgreen?logo=springboot)
 ![Spring Data JPA](https://img.shields.io/badge/Spring%20Data-JPA-blue?logo=spring)
 ![Flyway](https://img.shields.io/badge/Flyway-Migrations-red?logo=flyway)
-![H2 Database](https://img.shields.io/badge/H2-In--Memory%20DB-darkblue)
-![MySQL](https://img.shields.io/badge/MySQL-Connector%2026.7.0-blue?logo=mysql)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue?logo=postgresql)
 ![Build](https://img.shields.io/badge/Maven-Build%20Passing-success?logo=apachemaven)
 
 > **Documentação Técnica & Modelo de README do Projeto**  
@@ -373,12 +372,11 @@ O gerenciador de dependências (`pom.xml`) possui travas explícitas de versão 
    cd ProjetoBarber
    ```
 
-2. **Configuração de Variáveis de Ambiente (Opcional)**:
-   Por padrão, a aplicação roda com o banco de dados em memória **H2**, não exigindo banco externo para desenvolvimento e testes.
-   Caso deseje conectar ao MySQL, crie um arquivo `.env` na raiz do projeto com as credenciais:
+2. **Configuração de Variáveis de Ambiente**:
+   A aplicação utiliza **PostgreSQL 16** com migrações gerenciadas pelo **Flyway**. Crie um arquivo `.env` com as credenciais do seu PostgreSQL local:
    ```env
-   DATABASE_URL=jdbc:mysql://localhost:3306/barber_db
-   DB_USERNAME=root
+   DATABASE_URL=jdbc:postgresql://localhost:5432/barber_db
+   DB_USERNAME=barber_user
    DB_PASSWORD=suasenha
    ```
 
@@ -391,9 +389,4 @@ O gerenciador de dependências (`pom.xml`) possui travas explícitas de versão 
      ```powershell
      .\mvnw.cmd clean spring-boot:run
      ```
-
-4. **Acessar o Console H2**:
-   - URL: `http://localhost:8080/h2-console`
-   - JDBC URL: `jdbc:h2:mem:barber_db_java10x`
-   - Usuário: `sa`
-   - Senha: *(vazio)*
+   - Os testes de integração executam contra **PostgreSQL 16** real via **Testcontainers** (Docker).

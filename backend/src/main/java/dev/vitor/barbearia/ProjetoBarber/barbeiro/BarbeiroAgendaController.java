@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.barbeiro;
 
+import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -22,10 +23,8 @@ public class BarbeiroAgendaController {
     @PreAuthorize("hasAnyRole('BARBEIRO', 'GESTOR')")
     public ResponseEntity<List<BloqueioAgendaResponseDTO>> listarBloqueios(
             @AuthenticationPrincipal UserDetails userDetails) {
-        boolean isGestor = userDetails.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
         return ResponseEntity.ok(
-                bloqueioAgendaService.listarBloqueiosAtivos(userDetails.getUsername(), isGestor)
+                bloqueioAgendaService.listarBloqueiosAtivos(userDetails.getUsername(), SecurityUtils.isGestor(userDetails))
                         .stream()
                         .map(BloqueioAgendaResponseDTO::from)
                         .toList());
@@ -36,9 +35,8 @@ public class BarbeiroAgendaController {
     public ResponseEntity<BloqueioAgendaResponseDTO> criarBloqueio(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody @Valid BloqueioAgendaDTO dto) {
-        boolean isGestor = userDetails.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
-        BloqueioAgendaModel salvo = bloqueioAgendaService.criarBloqueio(dto, userDetails.getUsername(), isGestor);
+        BloqueioAgendaModel salvo = bloqueioAgendaService.criarBloqueio(
+                dto, userDetails.getUsername(), SecurityUtils.isGestor(userDetails));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(BloqueioAgendaResponseDTO.from(salvo));
     }
@@ -48,9 +46,7 @@ public class BarbeiroAgendaController {
     public ResponseEntity<Void> removerBloqueio(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
-        boolean isGestor = userDetails.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
-        bloqueioAgendaService.removerBloqueio(id, userDetails.getUsername(), isGestor);
+        bloqueioAgendaService.removerBloqueio(id, userDetails.getUsername(), SecurityUtils.isGestor(userDetails));
         return ResponseEntity.noContent().build();
     }
 }

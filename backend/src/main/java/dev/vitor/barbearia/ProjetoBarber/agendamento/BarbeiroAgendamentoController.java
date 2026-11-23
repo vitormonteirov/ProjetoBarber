@@ -2,6 +2,7 @@ package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseDTO;
+import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -35,11 +36,8 @@ public class BarbeiroAgendamentoController {
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody @Valid AlterarHorarioDTO dto) {
-        boolean isGestor = userDetails.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
-
         AgendamentoModel atualizado = agendamentoService.alterarHorarioPeloBarbeiroOuGestor(
-                id, userDetails.getUsername(), isGestor, dto);
+                id, userDetails.getUsername(), SecurityUtils.isGestor(userDetails), dto);
         return ResponseEntity.ok(agendamentoMapper.toResponseDTO(atualizado));
     }
 
@@ -49,11 +47,8 @@ public class BarbeiroAgendamentoController {
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody @Valid CancelarAgendamentoBarbeiroDTO dto) {
-        boolean isGestor = userDetails.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
-
         AgendamentoModel cancelado = agendamentoService.cancelarPeloBarbeiroOuGestor(
-                id, userDetails.getUsername(), isGestor, dto);
+                id, userDetails.getUsername(), SecurityUtils.isGestor(userDetails), dto);
         return ResponseEntity.ok(agendamentoMapper.toResponseDTO(cancelado));
     }
 
@@ -63,11 +58,8 @@ public class BarbeiroAgendamentoController {
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody @Valid ConcluirAtendimentoDTO dto) {
-        boolean isGestor = userDetails.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
-
         AtendimentoHistoricoModel historico = agendamentoService.concluirAtendimento(
-                id, userDetails.getUsername(), isGestor, dto);
+                id, userDetails.getUsername(), SecurityUtils.isGestor(userDetails), dto);
         return ResponseEntity.ok(AtendimentoHistoricoResponseDTO.from(historico));
     }
 
@@ -77,12 +69,9 @@ public class BarbeiroAgendamentoController {
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody(required = false) @Valid NaoCompareceuDTO dto) {
-        boolean isGestor = userDetails.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_GESTOR"));
-
         String observacao = dto != null ? dto.observacao() : null;
         AgendamentoModel model = agendamentoService.marcarNaoCompareceu(
-                id, userDetails.getUsername(), isGestor, observacao);
+                id, userDetails.getUsername(), SecurityUtils.isGestor(userDetails), observacao);
         return ResponseEntity.ok(agendamentoMapper.toResponseDTO(model));
     }
 }

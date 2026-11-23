@@ -1,10 +1,14 @@
 package dev.vitor.barbearia.ProjetoBarber.cliente;
 
+import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
+import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,49 +37,91 @@ public class ClienteService {
     }
 
     @Transactional(readOnly = true)
+    public Optional<ClienteModel> buscarPorIdAutorizado(Long id, UserDetails usuarioAutenticado) {
+        SecurityUtils.requireAuthenticated(usuarioAutenticado);
+        return clienteRepository.findById(id).map(cliente -> {
+            validarTitularidadeOuGestor(cliente, usuarioAutenticado);
+            return cliente;
+        });
+    }
+
+    @Transactional(readOnly = true)
     public Optional<ClienteModel> buscarPorEmail(String email) {
-        return clienteRepository.findByEmail(email);
+        String emailNormalizado = SecurityUtils.normalizeEmail(email);
+        if (emailNormalizado == null) {
+            return Optional.empty();
+        }
+        return clienteRepository.findByEmailIgnoreCase(emailNormalizado);
     }
 
     @Transactional
     public ClienteModel criar(ClienteDTO dto) {
-        if (dto.email() != null && clienteRepository.existsByEmail(dto.email())) {
-            throw new dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException("Já existe um cliente cadastrado com este e-mail.");
+        String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
+        if (emailNormalizado != null && clienteRepository.existsByEmailIgnoreCase(emailNormalizado)) {
+            throw new BusinessRuleException("Já existe um cliente cadastrado com este e-mail.");
         }
         ClienteModel cliente = ClienteModel.builder()
-                .nome(dto.nome())
-                .telefone(dto.telefone())
-                .email(dto.email())
+                .nome(dto.nome().trim())
+                .telefone(dto.telefone().trim())
+                .email(emailNormalizado)
                 .ativo(true)
                 .build();
         return clienteRepository.save(cliente);
     }
 
     @Transactional
+    public ClienteModel atualizar(Long id, ClienteDTO dto, UserDetails usuarioAutenticado) {
+        SecurityUtils.requireAuthenticated(usuarioAutenticado);
+        return atualizarComValidacao(id, dto, usuarioAutenticado);
+    }
+
+    @Transactional
     public ClienteModel atualizar(Long id, ClienteDTO dto) {
+        return atualizarComValidacao(id, dto, null);
+    }
+
+    private ClienteModel atualizarComValidacao(Long id, ClienteDTO dto, UserDetails usuarioAutenticado) {
         return clienteRepository.findById(id).map(cliente -> {
-            String emailAnterior = cliente.getEmail();
-            boolean trocouEmail = emailAnterior == null || !emailAnterior.equalsIgnoreCase(dto.email());
-            if (trocouEmail && dto.email() != null) {
-                if (clienteRepository.existsByEmail(dto.email()) || usuarioRepository.existsByEmail(dto.email())) {
-                    throw new dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException("Este e-mail já está em uso por outra conta.");
+            if (usuarioAutenticado != null) {
+                validarTitularidadeOuGestor(cliente, usuarioAutenticado);
+            }
+
+            String emailAnterior = SecurityUtils.normalizeEmail(cliente.getEmail());
+            String emailNovo = SecurityUtils.normalizeEmail(dto.email());
+            boolean trocouEmail = emailAnterior == null
+                    ? emailNovo != null
+                    : !emailAnterior.equalsIgnoreCase(emailNovo);
+            if (trocouEmail && emailNovo != null) {
+                if (clienteRepository.existsByEmailIgnoreCase(emailNovo)
+                        || usuarioRepository.existsByEmailIgnoreCase(emailNovo)) {
+                    throw new BusinessRuleException("Este e-mail já está em uso por outra conta.");
                 }
             }
 
-            cliente.setNome(dto.nome());
-            cliente.setTelefone(dto.telefone());
-            cliente.setEmail(dto.email());
+            cliente.setNome(dto.nome().trim());
+            cliente.setTelefone(dto.telefone().trim());
+            cliente.setEmail(emailNovo);
             ClienteModel salvo = clienteRepository.save(cliente);
 
-            if (emailAnterior != null && !emailAnterior.equalsIgnoreCase(dto.email())) {
-                usuarioRepository.findByEmail(emailAnterior).ifPresent(usuario -> {
-                    usuario.setEmail(dto.email());
-                    usuario.setNome(dto.nome());
+            if (emailAnterior != null && trocouEmail && emailNovo != null) {
+                usuarioRepository.findByEmailIgnoreCase(emailAnterior).ifPresent(usuario -> {
+                    usuario.setEmail(emailNovo);
+                    usuario.setNome(dto.nome().trim());
+                    usuario.incrementarTokenVersion();
                     usuarioRepository.save(usuario);
                 });
             }
             return salvo;
         }).orElseThrow(() -> new ResourceNotFoundException("Cliente não encontrado com ID: " + id));
+    }
+
+    private void validarTitularidadeOuGestor(ClienteModel cliente, UserDetails usuarioAutenticado) {
+        boolean isGestor = SecurityUtils.isGestor(usuarioAutenticado);
+        String emailCliente = SecurityUtils.normalizeEmail(cliente.getEmail());
+        String emailAutenticado = SecurityUtils.normalizeEmail(usuarioAutenticado.getUsername());
+        if (!isGestor && (emailCliente == null || !emailCliente.equals(emailAutenticado))) {
+            throw new AccessDeniedException("Acesso negado: você só pode consultar ou alterar os seus próprios dados cadastrais.");
+        }
     }
 
     @Transactional
@@ -86,8 +132,9 @@ public class ClienteService {
         clienteRepository.save(cliente);
 
         if (cliente.getEmail() != null) {
-            usuarioRepository.findByEmail(cliente.getEmail()).ifPresent(usuario -> {
+            usuarioRepository.findByEmailIgnoreCase(cliente.getEmail()).ifPresent(usuario -> {
                 usuario.setAtivo(false);
+                usuario.incrementarTokenVersion();
                 usuarioRepository.save(usuario);
             });
         }
