@@ -1,11 +1,13 @@
 package dev.vitor.barbearia.ProjetoBarber.barbeiro;
 
+import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,6 +18,7 @@ public class BloqueioAgendaService {
 
     private final BloqueioAgendaRepository bloqueioRepository;
     private final BarbeiroRepository barbeiroRepository;
+    private final Clock clock;
 
     @Transactional
     public BloqueioAgendaModel criarBloqueio(BloqueioAgendaDTO dto, String emailSolicitante, boolean isGestor) {
@@ -26,15 +29,22 @@ public class BloqueioAgendaService {
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
         BarbeiroModel barbeiro;
         if (isGestor && dto.barbeiroId() != null) {
-            barbeiro = barbeiroRepository.findById(dto.barbeiroId())
+            barbeiro = barbeiroRepository.findByIdWithLock(dto.barbeiroId())
                     .orElseThrow(() -> new ResourceNotFoundException("Barbeiro não encontrado com ID: " + dto.barbeiroId()));
         } else {
-            barbeiro = barbeiroRepository.findByEmailIgnoreCase(emailNormalizado)
+            BarbeiroModel encontrado = barbeiroRepository.findByEmailIgnoreCase(emailNormalizado)
                     .orElseThrow(() -> new ResourceNotFoundException("Perfil de barbeiro não encontrado para o usuário autenticado."));
+            barbeiro = barbeiroRepository.findByIdWithLock(encontrado.getId())
+                    .orElse(encontrado);
         }
 
         if (!isGestor && (barbeiro.getEmail() == null || !barbeiro.getEmail().equalsIgnoreCase(emailNormalizado))) {
             throw new org.springframework.security.access.AccessDeniedException("Você só pode registrar bloqueios na sua própria agenda.");
+        }
+
+        String criadoPor = emailNormalizado != null ? emailNormalizado : emailSolicitante;
+        if (criadoPor != null && criadoPor.length() > 150) {
+            criadoPor = criadoPor.substring(0, 150);
         }
 
         BloqueioAgendaModel bloqueio = BloqueioAgendaModel.builder()
@@ -42,7 +52,7 @@ public class BloqueioAgendaService {
                 .dataHoraInicio(dto.dataHoraInicio())
                 .dataHoraFim(dto.dataHoraFim())
                 .motivo(dto.motivo().trim())
-                .criadoPor(emailNormalizado != null ? emailNormalizado : emailSolicitante)
+                .criadoPor(criadoPor)
                 .build();
 
         return bloqueioRepository.save(bloqueio);
@@ -50,7 +60,8 @@ public class BloqueioAgendaService {
 
     @Transactional(readOnly = true)
     public List<BloqueioAgendaModel> listarBloqueiosAtivos(String emailSolicitante, boolean isGestor) {
-        LocalDateTime inicioHoje = LocalDate.now(dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication.ZONE_BRASILIA).atStartOfDay();
+        Clock effectiveClock = clock != null ? clock : Clock.system(ProjetoBarberApplication.ZONE_BRASILIA);
+        LocalDateTime inicioHoje = LocalDate.now(effectiveClock).atStartOfDay();
         if (isGestor) {
             return bloqueioRepository.findByDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(inicioHoje);
         }

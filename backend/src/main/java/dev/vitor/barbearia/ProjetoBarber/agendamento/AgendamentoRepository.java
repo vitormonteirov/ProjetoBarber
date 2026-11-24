@@ -1,10 +1,14 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Repository;
@@ -21,6 +25,15 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
     @NonNull
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
     Optional<AgendamentoModel> findById(@NonNull Long id);
+
+    /**
+     * Trava pessimista na linha do agendamento (sem outer join para compatibilidade com PostgreSQL FOR UPDATE),
+     * usada em transições concorrentes de estado (cancelar, concluir, marcar no-show, remarcar).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
+    @Query("SELECT a FROM AgendamentoModel a WHERE a.id = :id")
+    Optional<AgendamentoModel> findByIdWithLock(@Param("id") Long id);
 
     @Override
     @NonNull

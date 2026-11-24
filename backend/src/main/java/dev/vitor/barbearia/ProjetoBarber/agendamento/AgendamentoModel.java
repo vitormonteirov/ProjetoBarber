@@ -76,4 +76,9 @@ public class AgendamentoModel {
     /** Duração total combinada (em minutos) dos serviços selecionados no agendamento. */
     @Column(name = "duracao_total_minutos")
     private Integer duracaoTotalMinutos;
+
+    @Version
+    @Builder.Default
+    @Column(nullable = false)
+    private Long version = 0L;
 }
