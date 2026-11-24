@@ -5,6 +5,7 @@ import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteModel;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
 import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadePolicy;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
@@ -144,7 +145,7 @@ class AgendamentoServiceTest {
     }
 
     @Test
-    @DisplayName("Deve lançar BusinessRuleException quando houver conflito de horário para o barbeiro")
+    @DisplayName("Deve lançar ConflictException quando houver conflito de horário para o barbeiro")
     void deveLancarExcecaoQuandoConflitoDeHorario() {
         AgendamentoDTO dto = new AgendamentoDTO(1L, 1L, 1L, horarioFuturo);
 
@@ -154,7 +155,7 @@ class AgendamentoServiceTest {
         when(agendamentoRepository.existsByClienteIdAndBarbeiroIdAndDiaLimit(eq(1L), eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
         when(agendamentoRepository.existsConflitoHorarioBarbeiro(eq(1L), eq(horarioFuturo), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(true);
 
-        BusinessRuleException exception = assertThrows(BusinessRuleException.class, () -> agendamentoService.agendar(dto));
+        ConflictException exception = assertThrows(ConflictException.class, () -> agendamentoService.agendar(dto));
         assertTrue(exception.getMessage().contains("conflito de agenda"));
         verify(agendamentoRepository, never()).save(any());
     }
@@ -332,7 +333,7 @@ class AgendamentoServiceTest {
         when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico));
         when(bloqueioAgendaRepository.existsConflitoBloqueio(eq(1L), eq(horarioFuturo), eq(horarioFuturo.plusMinutes(40)))).thenReturn(true);
 
-        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> agendamentoService.agendar(dto));
+        ConflictException ex = assertThrows(ConflictException.class, () -> agendamentoService.agendar(dto));
         assertTrue(ex.getMessage().contains("bloqueio de agenda/folga"));
 
         // Verifica também que calcularHorariosDisponiveis oculta o intervalo bloqueado (ex: 15:00 às 16:00)
@@ -540,5 +541,50 @@ class AgendamentoServiceTest {
 
         verify(agendamentoRepository).findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc("carlos@barber.com", pageable);
         verify(agendamentoRepository).findByClienteEmailIgnoreCaseOrderByDataHoraDesc("joao@barber.com", pageable);
+    }
+
+    @Test
+    @DisplayName("Deve retornar agendamento existente em retry com mesma Idempotency-Key e rejeitar chave acima de 128 caracteres")
+    void deveRespeitarIdempotencyKeyEmRetriesDeAgendamento() {
+        AgendamentoDTO dto = new AgendamentoDTO(1L, 1L, 1L, horarioFuturo);
+        AgendamentoModel existente = AgendamentoModel.builder()
+                .id(777L)
+                .cliente(cliente)
+                .barbeiro(barbeiro)
+                .servico(servico)
+                .dataHora(horarioFuturo)
+                .dataHoraFim(horarioFuturo.plusMinutes(40))
+                .status(StatusAgendamento.AGENDADO)
+                .build();
+
+        when(agendamentoRepository.findByIdempotencyKey(any())).thenReturn(Optional.of(existente));
+
+        AgendamentoModel resultado = agendamentoService.agendar(dto, "joao@barber.com", false, "retry-key-4g-001");
+
+        assertEquals(777L, resultado.getId());
+        verify(agendamentoRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+
+        String chaveGigante = "k".repeat(129);
+        assertThrows(BusinessRuleException.class,
+                () -> agendamentoService.agendar(dto, "joao@barber.com", false, chaveGigante));
+    }
+
+    @Test
+    @DisplayName("Deve lançar ConflictException (409) em transições de estado inválidas (cancelar já cancelado/concluído, concluir não-agendado)")
+    void deveLancarConflictExceptionEmTransicoesDeEstadoInvalidas() {
+        AgendamentoModel cancelado = AgendamentoModel.builder()
+                .id(80L)
+                .barbeiro(barbeiro)
+                .cliente(cliente)
+                .dataHora(horarioFuturo)
+                .status(StatusAgendamento.CANCELADO)
+                .build();
+        when(agendamentoRepository.findByIdWithLock(80L)).thenReturn(Optional.of(cancelado));
+
+        assertThrows(ConflictException.class, () -> agendamentoService.cancelar(80L));
+        assertThrows(ConflictException.class, () -> agendamentoService.marcarNaoCompareceu(80L, "carlos@barber.com", false, "Faltou"));
+        assertThrows(ConflictException.class, () -> agendamentoService.concluirAtendimento(
+                80L, "carlos@barber.com", false, new ConcluirAtendimentoDTO(new BigDecimal("45.00"), FormaPagamento.PIX)));
     }
 }

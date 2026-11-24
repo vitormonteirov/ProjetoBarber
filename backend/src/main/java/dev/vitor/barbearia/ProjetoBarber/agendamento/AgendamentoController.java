@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import dev.vitor.barbearia.ProjetoBarber.exceptions.PageableSortValidator;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,11 +18,14 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/agendamentos")
 @RequiredArgsConstructor
 public class AgendamentoController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "dataHora", "dataHoraFim", "status", "preco");
 
     private final AgendamentoService agendamentoService;
     private final AgendamentoMapper agendamentoMapper;
@@ -31,6 +35,7 @@ public class AgendamentoController {
     public ResponseEntity<Page<AgendamentoResponseDTO>> listar(
             @RequestParam(required = false) StatusAgendamento status,
             @PageableDefault(size = 10) Pageable pageable) {
+        PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
         Page<AgendamentoResponseDTO> agendamentos = status != null
                 ? agendamentoService.listarPorStatusDTO(status, pageable)
                 : agendamentoService.listarTodosDTO(pageable);
@@ -42,6 +47,7 @@ public class AgendamentoController {
     public ResponseEntity<Page<AgendamentoResponseDTO>> meusAgendamentos(
             @AuthenticationPrincipal UserDetails userDetails,
             @PageableDefault(size = 10) Pageable pageable) {
+        PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
         return ResponseEntity.ok(agendamentoService.listarPorClienteEmailDTO(userDetails.getUsername(), pageable));
     }
 
@@ -62,10 +68,12 @@ public class AgendamentoController {
     @PreAuthorize("hasAnyRole('CLIENTE', 'BARBEIRO', 'GESTOR')")
     public ResponseEntity<AgendamentoResponseDTO> agendar(
             @RequestBody @Valid AgendamentoDTO dto,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @AuthenticationPrincipal UserDetails userDetails) {
         SecurityUtils.requireAuthenticated(userDetails);
         boolean podeAgendarSemConta = SecurityUtils.isBarbeiroOuGestor(userDetails);
-        AgendamentoModel model = agendamentoService.agendar(dto, userDetails.getUsername(), podeAgendarSemConta);
+        AgendamentoModel model = agendamentoService.agendar(
+                dto, userDetails.getUsername(), podeAgendarSemConta, idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(agendamentoMapper.toResponseDTO(model));
     }
 

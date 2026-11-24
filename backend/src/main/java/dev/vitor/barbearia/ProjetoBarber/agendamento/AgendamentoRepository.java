@@ -35,6 +35,9 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
     @Query("SELECT a FROM AgendamentoModel a WHERE a.id = :id")
     Optional<AgendamentoModel> findByIdWithLock(@Param("id") Long id);
 
+    @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
+    Optional<AgendamentoModel> findByIdempotencyKey(String idempotencyKey);
+
     @Override
     @NonNull
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})

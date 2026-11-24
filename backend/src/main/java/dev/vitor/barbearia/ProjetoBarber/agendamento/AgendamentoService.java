@@ -10,6 +10,7 @@ import dev.vitor.barbearia.ProjetoBarber.barbeiro.BloqueioAgendaRepository;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteModel;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadeClienteDTO;
 import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadePolicy;
@@ -26,16 +27,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -47,6 +53,7 @@ public class AgendamentoService {
     private static final BigDecimal CEM = new BigDecimal("100");
     public static final int MAX_SERVICOS_POR_AGENDAMENTO = 10;
     private static final int MAX_IDS_BRUTOS_REQUISICAO = 50;
+    private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 
     private final AgendamentoRepository agendamentoRepository;
     private final ClienteService clienteService;
@@ -169,14 +176,31 @@ public class AgendamentoService {
 
     @Transactional
     public AgendamentoModel agendar(AgendamentoDTO dto) {
-        return agendar(dto, null, true);
+        return agendar(dto, null, true, null);
     }
 
     @Transactional
     public AgendamentoModel agendar(AgendamentoDTO dto, String emailSolicitante, boolean podeAgendarSemConta) {
+        return agendar(dto, emailSolicitante, podeAgendarSemConta, null);
+    }
+
+    @Transactional
+    public AgendamentoModel agendar(
+            AgendamentoDTO dto,
+            String emailSolicitante,
+            boolean podeAgendarSemConta,
+            String idempotencyKeyHeader) {
         ClienteModel cliente = null;
 
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
+        String idempotencyKeyEscopada = resolverChaveIdempotenciaEscopada(emailNormalizado, idempotencyKeyHeader);
+
+        if (idempotencyKeyEscopada != null) {
+            Optional<AgendamentoModel> existente = agendamentoRepository.findByIdempotencyKey(idempotencyKeyEscopada);
+            if (existente.isPresent()) {
+                return existente.get();
+            }
+        }
 
         if (!podeAgendarSemConta) {
             if (emailNormalizado == null) {
@@ -228,6 +252,14 @@ public class AgendamentoService {
             throw new BusinessRuleException("O barbeiro selecionado está inativo.");
         }
 
+        // Re-verifica idempotência após o lock pessimista para absorver retries simultâneos com a mesma chave
+        if (idempotencyKeyEscopada != null) {
+            Optional<AgendamentoModel> existenteAposLock = agendamentoRepository.findByIdempotencyKey(idempotencyKeyEscopada);
+            if (existenteAposLock.isPresent()) {
+                return existenteAposLock.get();
+            }
+        }
+
         // Resolução de Serviço(s) em lote (evita N+1) — deduplica e limita quantidade por agendamento
         Set<Long> idsServicos = extrairServicosUnicosLimitados(dto.servicoIds(), dto.servicoId());
         if (idsServicos.isEmpty()) {
@@ -255,7 +287,7 @@ public class AgendamentoService {
         // Regra 0.1: Verifica se há bloqueio pontual de agenda / folga para o barbeiro no intervalo
         if (bloqueioAgendaRepository != null
                 && bloqueioAgendaRepository.existsConflitoBloqueio(dto.barbeiroId(), inicio, fim)) {
-            throw new BusinessRuleException("O barbeiro possui um bloqueio de agenda/folga registrado neste horário.");
+            throw new ConflictException("O barbeiro possui um bloqueio de agenda/folga registrado neste horário.");
         }
 
         // Regra 1: Limite diário de agendamento por dia do cliente com o mesmo barbeiro (apenas para cliente cadastrado)
@@ -267,7 +299,7 @@ public class AgendamentoService {
                     cliente.getId(), dto.barbeiroId(), inicioDia, fimDiaExclusivo, StatusAgendamento.AGENDADO);
 
             if (clienteJaAgendadoHoje) {
-                throw new BusinessRuleException("Cliente já possui um agendamento marcado para este dia com este barbeiro.");
+                throw new ConflictException("Cliente já possui um agendamento marcado para este dia com este barbeiro.");
             }
         }
 
@@ -276,7 +308,7 @@ public class AgendamentoService {
                 dto.barbeiroId(), inicio, fim, StatusAgendamento.AGENDADO);
 
         if (conflitoHorario) {
-            throw new BusinessRuleException("O barbeiro selecionado não está disponível no horário solicitado (conflito de agenda).");
+            throw new ConflictException("O barbeiro selecionado não está disponível no horário solicitado (conflito de agenda).");
         }
 
         AgendamentoModel agendamento = AgendamentoModel.builder()
@@ -292,11 +324,31 @@ public class AgendamentoService {
                 .status(StatusAgendamento.AGENDADO)
                 .nomeNaoUsuario(podeAgendarSemConta && cliente == null ? dto.nomeNaoUsuario().trim() : null)
                 .telefoneNaoUsuario(podeAgendarSemConta && cliente == null ? dto.telefoneNaoUsuario() : null)
+                .idempotencyKey(idempotencyKeyEscopada)
                 .build();
 
         AgendamentoModel salvo = agendamentoRepository.save(agendamento);
         eventPublisher.publishEvent(criarEventoCriacao(salvo));
         return salvo;
+    }
+
+    private String resolverChaveIdempotenciaEscopada(String emailNormalizado, String idempotencyKeyHeader) {
+        if (idempotencyKeyHeader == null || idempotencyKeyHeader.isBlank()) {
+            return null;
+        }
+        String chave = idempotencyKeyHeader.trim();
+        if (chave.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
+            throw new BusinessRuleException(
+                    "O cabeçalho Idempotency-Key deve ter no máximo " + MAX_IDEMPOTENCY_KEY_LENGTH + " caracteres.");
+        }
+        String escopo = (emailNormalizado != null ? emailNormalizado : "anonymous") + ":" + chave;
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(escopo.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Algoritmo SHA-256 indisponível na JVM.", e);
+        }
     }
 
     @Transactional
@@ -323,13 +375,13 @@ public class AgendamentoService {
         }
 
         if (agendamento.getStatus() == StatusAgendamento.CANCELADO) {
-            throw new BusinessRuleException("Este agendamento já se encontra cancelado.");
+            throw new ConflictException("Este agendamento já se encontra cancelado.");
         }
         if (agendamento.getStatus() == StatusAgendamento.CONCLUIDO) {
-            throw new BusinessRuleException("Atendimentos já concluídos não podem ser cancelados.");
+            throw new ConflictException("Atendimentos já concluídos não podem ser cancelados.");
         }
         if (agendamento.getStatus() == StatusAgendamento.NAO_COMPARECEU) {
-            throw new BusinessRuleException("Agendamentos já registrados como não comparecimento (No-Show) não podem ser cancelados.");
+            throw new ConflictException("Agendamentos já registrados como não comparecimento (No-Show) não podem ser cancelados.");
         }
 
         LocalDateTime limiteCancelamento = agendamento.getDataHora().minusHours(1);
@@ -356,7 +408,7 @@ public class AgendamentoService {
         }
 
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
-            throw new BusinessRuleException("Apenas agendamentos com status AGENDADO podem ter o horário alterado.");
+            throw new ConflictException("Apenas agendamentos com status AGENDADO podem ter o horário alterado.");
         }
 
         // Lock pessimista na agenda do barbeiro para evitar sobreposições concorrentes
@@ -373,14 +425,14 @@ public class AgendamentoService {
 
         if (bloqueioAgendaRepository != null
                 && bloqueioAgendaRepository.existsConflitoBloqueio(barbeiro.getId(), novoInicio, novoFim)) {
-            throw new BusinessRuleException("O barbeiro possui um bloqueio de agenda/folga registrado no novo horário selecionado.");
+            throw new ConflictException("O barbeiro possui um bloqueio de agenda/folga registrado no novo horário selecionado.");
         }
 
         boolean conflito = agendamentoRepository.existsConflitoHorarioBarbeiroIgnorandoId(
                 agendamento.getBarbeiro().getId(), novoInicio, novoFim, StatusAgendamento.AGENDADO, agendamento.getId());
 
         if (conflito) {
-            throw new BusinessRuleException("Conflito de horário na nova data selecionada para o barbeiro.");
+            throw new ConflictException("Conflito de horário na nova data selecionada para o barbeiro.");
         }
 
         String papel = isGestor ? "Gestor" : "Barbeiro";
@@ -404,13 +456,13 @@ public class AgendamentoService {
         }
 
         if (agendamento.getStatus() == StatusAgendamento.CANCELADO) {
-            throw new BusinessRuleException("Este agendamento já se encontra cancelado.");
+            throw new ConflictException("Este agendamento já se encontra cancelado.");
         }
         if (agendamento.getStatus() == StatusAgendamento.CONCLUIDO) {
-            throw new BusinessRuleException("Atendimentos já concluídos não podem ser cancelados.");
+            throw new ConflictException("Atendimentos já concluídos não podem ser cancelados.");
         }
         if (agendamento.getStatus() == StatusAgendamento.NAO_COMPARECEU) {
-            throw new BusinessRuleException("Agendamentos já registrados como não comparecimento (No-Show) não podem ser cancelados.");
+            throw new ConflictException("Agendamentos já registrados como não comparecimento (No-Show) não podem ser cancelados.");
         }
 
         String papel = isGestor ? "Gestor" : "Barbeiro";
@@ -466,7 +518,7 @@ public class AgendamentoService {
         }
 
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
-            throw new BusinessRuleException("Apenas agendamentos com status AGENDADO podem ser marcados como Não Compareceu (No-Show).");
+            throw new ConflictException("Apenas agendamentos com status AGENDADO podem ser marcados como Não Compareceu (No-Show).");
         }
 
         String papel = isGestor ? "Gestor" : "Barbeiro";
@@ -493,14 +545,14 @@ public class AgendamentoService {
             throw new org.springframework.security.access.AccessDeniedException("Você só pode concluir atendimentos da sua própria agenda.");
         }
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
-            throw new BusinessRuleException("Apenas agendamentos com status AGENDADO podem ser concluídos.");
+            throw new ConflictException("Apenas agendamentos com status AGENDADO podem ser concluídos.");
         }
         LocalDateTime agoraBrasilia = agoraBrasilia();
         if (agendamento.getDataHora().isAfter(agoraBrasilia)) {
             throw new BusinessRuleException("Não é possível concluir um atendimento que ainda não começou.");
         }
         if (historicoRepository.existsByAgendamentoId(agendamentoId)) {
-            throw new BusinessRuleException("Este atendimento já foi registrado no histórico.");
+            throw new ConflictException("Este atendimento já foi registrado no histórico.");
         }
 
         ServicoModel servico = agendamento.getServico();

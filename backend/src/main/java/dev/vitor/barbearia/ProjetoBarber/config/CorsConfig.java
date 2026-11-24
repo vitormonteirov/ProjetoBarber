@@ -23,7 +23,7 @@ public class CorsConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOrigins(origins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")
-                .allowedHeaders("Authorization", "Content-Type", "Accept", "X-Correlation-Id")
+                .allowedHeaders("Authorization", "Content-Type", "Accept", "X-Correlation-Id", "Idempotency-Key")
                 .exposedHeaders("X-Correlation-Id", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining")
                 .allowCredentials(true)
                 .maxAge(3600);

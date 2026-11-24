@@ -130,6 +130,7 @@ async function proxyRequest(
     'accept',
     'authorization',
     'content-type',
+    'idempotency-key',
     'x-correlation-id',
     'x-forwarded-proto',
   ];

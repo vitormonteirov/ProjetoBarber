@@ -77,6 +77,10 @@ public class AgendamentoModel {
     @Column(name = "duracao_total_minutos")
     private Integer duracaoTotalMinutos;
 
+    /** Chave de idempotência escopada por solicitante (hash SHA-256) para retries seguros. */
+    @Column(name = "idempotency_key", length = 120, unique = true)
+    private String idempotencyKey;
+
     @Version
     @Builder.Default
     @Column(nullable = false)
