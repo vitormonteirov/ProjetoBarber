@@ -231,6 +231,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 ex.getMessage());
     }
 
+    @ExceptionHandler(ConflictException.class)
+    public ProblemDetail handleConflictException(ConflictException ex) {
+        return buildProblem(
+                HttpStatus.CONFLICT,
+                "Conflito de Estado ou Recurso",
+                "https://barber.dev/errors/conflict",
+                ex.getMessage(),
+                ex.getMessage());
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         log.warn("[DATA INTEGRITY] Conflito de integridade no banco de dados (detalhes omitidos da resposta pública).");

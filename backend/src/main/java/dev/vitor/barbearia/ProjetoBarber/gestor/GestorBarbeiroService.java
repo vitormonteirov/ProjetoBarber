@@ -6,6 +6,7 @@ import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroResponseDTO;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
 import dev.vitor.barbearia.ProjetoBarber.usuario.Role;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioModel;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
@@ -26,8 +27,11 @@ public class GestorBarbeiroService {
     @Transactional
     public BarbeiroResponseDTO cadastrarBarbeiroComAcesso(CriarBarbeiroUserDTO dto) {
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(dto.email());
-        if (emailNormalizado == null || usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
-            throw new BusinessRuleException("Já existe um usuário cadastrado com este e-mail.");
+        if (emailNormalizado == null) {
+            throw new BusinessRuleException("E-mail inválido.");
+        }
+        if (usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
+            throw new ConflictException("Já existe um usuário cadastrado com este e-mail.");
         }
 
         // 1. Cria a conta de acesso com ROLE_BARBEIRO (atribuída única e exclusivamente pelo Gestor)

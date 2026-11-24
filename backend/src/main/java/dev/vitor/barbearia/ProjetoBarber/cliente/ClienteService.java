@@ -1,6 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.cliente;
 
-import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
@@ -58,7 +58,7 @@ public class ClienteService {
     public ClienteModel criar(ClienteDTO dto) {
         String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
         if (emailNormalizado != null && clienteRepository.existsByEmailIgnoreCase(emailNormalizado)) {
-            throw new BusinessRuleException("Já existe um cliente cadastrado com este e-mail.");
+            throw new ConflictException("Já existe um cliente cadastrado com este e-mail.");
         }
         ClienteModel cliente = ClienteModel.builder()
                 .nome(dto.nome().trim())
@@ -94,7 +94,7 @@ public class ClienteService {
             if (trocouEmail && emailNovo != null) {
                 if (clienteRepository.existsByEmailIgnoreCase(emailNovo)
                         || usuarioRepository.existsByEmailIgnoreCase(emailNovo)) {
-                    throw new BusinessRuleException("Este e-mail já está em uso por outra conta.");
+                    throw new ConflictException("Este e-mail já está em uso por outra conta.");
                 }
             }
 

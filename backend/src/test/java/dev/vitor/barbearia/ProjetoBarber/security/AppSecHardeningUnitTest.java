@@ -218,7 +218,7 @@ class AppSecHardeningUnitTest {
 
         when(usuarioRepository.existsByEmailIgnoreCase("vitima@barber.com")).thenReturn(true);
 
-        assertThrows(BusinessRuleException.class, () ->
+        assertThrows(dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException.class, () ->
                 authService.registrar(new RegistroDTO("Atacante", "  VITIMA@Barber.COM ", "SenhaForte123", "11999998888")));
 
         // Alterar senha e logout incrementam tokenVersion
@@ -238,6 +238,54 @@ class AppSecHardeningUnitTest {
 
         authService.revogarSessoes("vitima@barber.com");
         assertEquals(2, user.getTokenVersionSeguro());
+    }
+
+    @Test
+    @DisplayName("SecurityFilter deve retornar 401 ProblemDetail RFC 7807 contendo correlationId do MDC para token revogado")
+    void securityFilterDeveIncluirCorrelationIdNaResposta401() throws Exception {
+        TokenService tokenService = new TokenService(TEST_SECRET, "ProjetoBarber-API", 8);
+        UsuarioRepository usuarioRepository = mock(UsuarioRepository.class);
+        var barbeiroRepository = mock(dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroRepository.class);
+        var clienteRepository = mock(dev.vitor.barbearia.ProjetoBarber.cliente.ClienteRepository.class);
+
+        UsuarioModel usuarioRevogado = UsuarioModel.builder()
+                .id(1L)
+                .nome("Cliente")
+                .email("revogado@barber.com")
+                .role(Role.ROLE_CLIENTE)
+                .ativo(true)
+                .tokenVersion(2)
+                .build();
+        UsuarioModel usuarioVersaoAntiga = UsuarioModel.builder()
+                .id(1L)
+                .nome("Cliente")
+                .email("revogado@barber.com")
+                .role(Role.ROLE_CLIENTE)
+                .ativo(true)
+                .tokenVersion(0)
+                .build();
+        String tokenAntigo = tokenService.gerarToken(usuarioVersaoAntiga);
+        when(usuarioRepository.findByEmailIgnoreCase("revogado@barber.com")).thenReturn(Optional.of(usuarioRevogado));
+
+        SecurityFilter filter = new SecurityFilter(tokenService, usuarioRepository, barbeiroRepository, clienteRepository);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/agendamentos/meus-agendamentos");
+        request.addHeader("Authorization", "Bearer " + tokenAntigo);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        org.slf4j.MDC.put(dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter.MDC_CORRELATION_ID_KEY, "corr-test-401");
+        try {
+            filter.doFilter(request, response, chain);
+        } finally {
+            org.slf4j.MDC.clear();
+        }
+
+        assertEquals(401, response.getStatus());
+        assertTrue(response.getContentType().startsWith("application/problem+json"));
+        String body = response.getContentAsString();
+        assertTrue(body.contains("\"status\":401"));
+        assertTrue(body.contains("\"correlationId\":\"corr-test-401\""));
+        verify(chain, never()).doFilter(any(), any());
     }
 
     @Test

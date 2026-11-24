@@ -1,6 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.barbeiro;
 
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
@@ -55,7 +56,7 @@ public class BarbeiroService {
 
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(dto.email());
         if (emailNormalizado != null && barbeiroRepository.existsByEmailIgnoreCase(emailNormalizado)) {
-            throw new BusinessRuleException("Já existe um barbeiro cadastrado com este e-mail.");
+            throw new ConflictException("Já existe um barbeiro cadastrado com este e-mail.");
         }
 
         BarbeiroModel barbeiro = BarbeiroModel.builder()
@@ -91,7 +92,7 @@ public class BarbeiroService {
             if (trocouEmail && emailNovo != null) {
                 if (barbeiroRepository.existsByEmailIgnoreCase(emailNovo)
                         || usuarioRepository.existsByEmailIgnoreCase(emailNovo)) {
-                    throw new BusinessRuleException("Este e-mail já está em uso por outro profissional ou usuário.");
+                    throw new ConflictException("Este e-mail já está em uso por outro profissional ou usuário.");
                 }
             }
 

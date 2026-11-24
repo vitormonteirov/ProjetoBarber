@@ -89,14 +89,16 @@ public class SecurityFilter extends OncePerRequestFilter {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         String detail = "Sua conta foi desativada ou revogada pelo administrador. Faça login novamente ou contate a gerência.";
+        String corrId = org.slf4j.MDC.get(dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
+        String corrField = corrId != null ? ",\"correlationId\":\"" + corrId + "\"" : "";
         String body = String.format(
                 "{\"type\":\"https://barber.dev/errors/account-disabled\","
                         + "\"title\":\"Conta Desativada ou Sessão Revogada\","
                         + "\"status\":401,"
                         + "\"detail\":\"%s\","
                         + "\"message\":\"%s\","
-                        + "\"timestamp\":\"%s\"}",
-                detail, detail, Instant.now().toString());
+                        + "\"timestamp\":\"%s\"%s}",
+                detail, detail, Instant.now().toString(), corrField);
         response.getWriter().write(body);
     }
 

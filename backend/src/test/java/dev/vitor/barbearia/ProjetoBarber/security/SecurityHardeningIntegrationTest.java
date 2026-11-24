@@ -247,7 +247,7 @@ class SecurityHardeningIntegrationTest {
         var dtoColisao = new dev.vitor.barbearia.ProjetoBarber.cliente.ClienteDTO(
                 "Outro Cliente", "11922220000", "existente.sec04@barber.com");
 
-        assertThrows(dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException.class, () ->
+        assertThrows(dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException.class, () ->
                 clienteService.atualizar(outroCliente.getId(), dtoColisao));
     }
 

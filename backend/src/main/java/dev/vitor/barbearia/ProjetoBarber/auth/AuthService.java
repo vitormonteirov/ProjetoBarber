@@ -3,6 +3,7 @@ package dev.vitor.barbearia.ProjetoBarber.auth;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteDTO;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
 import dev.vitor.barbearia.ProjetoBarber.security.TokenService;
 import dev.vitor.barbearia.ProjetoBarber.usuario.Role;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
@@ -28,8 +29,11 @@ public class AuthService {
     @Transactional
     public LoginResponseDTO registrar(RegistroDTO dto) {
         String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
-        if (emailNormalizado == null || usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
-            throw new BusinessRuleException("Já existe um usuário cadastrado com este e-mail.");
+        if (emailNormalizado == null) {
+            throw new BusinessRuleException("E-mail inválido.");
+        }
+        if (usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
+            throw new ConflictException("Já existe um usuário cadastrado com este e-mail.");
         }
 
         // Regra de Segurança: Todo usuário que se cadastra publicamente é estritamente ROLE_CLIENTE por padrão
