@@ -1,7 +1,7 @@
 # ==============================================================================
 # ESTÁGIO 1: Build da Aplicação com Maven & JDK 21
 # ==============================================================================
-FROM eclipse-temurin:21.0.6_7-jdk-alpine AS builder
+FROM eclipse-temurin:24.0.2_12-jdk-alpine AS builder
 WORKDIR /build
 
 # Copia o Maven Wrapper e o pom.xml primeiro para aproveitar cache de camadas
@@ -16,7 +16,7 @@ RUN ./mvnw clean package -DskipTests -B
 # ==============================================================================
 # ESTÁGIO 2: Runtime Enxuto (JRE 21 Alpine) com Usuário Não-Root e JAR Somente-Leitura
 # ==============================================================================
-FROM eclipse-temurin:21.0.6_7-jre-alpine
+FROM eclipse-temurin:24.0.2_12-jre-alpine
 WORKDIR /app
 
 # Configura timezone padrão para America/Sao_Paulo e cria grupo/usuário não-root (sem instalar curl)
