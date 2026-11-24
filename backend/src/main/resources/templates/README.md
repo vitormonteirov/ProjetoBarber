@@ -351,7 +351,6 @@ O gerenciador de dependências (`pom.xml`) possui travas explícitas de versão 
 
 | Componente | Versão Fixada | Motivo / Vulnerabilidades Mitigadas |
 | :--- | :--- | :--- |
-| **`com.mysql:mysql-connector-j`** | `26.7.0` | Mitiga falhas de inspeção de conexão (CVE-2026-60586, CVE-2026-60623, CVE-2026-60624). |
 | **`org.apache.tomcat.embed`** | `11.0.26` | Corrige HTTP/2 Request Smuggling e desvio em WebSocket (CVE-2026-86350, CVE-2026-76183, CVE-2026-65637). |
 | **`ch.qos.logback:logback-classic`** | `1.6.3` | Elimina risco de Path Traversal no MDC (CVE-2026-19880). |
 | **`tools.jackson.core:jackson-bom`** | `3.1.7` | Previne vulnerabilidades de ReDoS e DoS quadrático (CVE-2026-91777, CVE-2026-89407, CVE-2026-68497). |
