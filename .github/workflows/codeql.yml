@@ -58,3 +58,24 @@ jobs:
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:${{ matrix.language }}"
+          output: sarif-results
+          upload: never
+
+      - name: Summarize CodeQL SARIF findings
+        if: always()
+        run: |
+          shopt -s nullglob
+          for f in sarif-results/*.sarif; do
+            echo "SARIF file: $f"
+            jq -r '.runs[] | "Tool: \(.tool.driver.name) | Findings: \(.results | length)"' "$f"
+            jq -r '.runs[].results[] | "  [\(.level // "warning")] \(.ruleId): \(.message.text) (\(.locations[0].physicalLocation.artifactLocation.uri // "n/a"):\(.locations[0].physicalLocation.region.startLine // 0))"' "$f"
+          done
+
+      - name: Upload SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-sarif-${{ matrix.language }}
+          path: sarif-results/
+          retention-days: 14
+          if-no-files-found: warn

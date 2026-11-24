@@ -28,5 +28,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit"
   },
+  "overrides": {
+    "react-dom": "$react"
+  },
   "private": true
 }
