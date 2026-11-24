@@ -64,14 +64,15 @@ class BloqueioAgendaServiceTest {
     }
 
     @Test
-    @DisplayName("listarBloqueiosAtivos deve usar o início do dia conforme o Clock injetado")
+    @DisplayName("listarBloqueiosAtivos deve usar o início do dia conforme o Clock injetado e respeitar paginação")
     void listarBloqueiosAtivosDeveUsarClockInjetado() {
         LocalDateTime inicioEsperado = LocalDate.of(2026, 7, 10).atStartOfDay();
-        when(bloqueioRepository.findByDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(inicioEsperado))
-                .thenReturn(List.of());
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 20);
+        when(bloqueioRepository.findByDataHoraFimGreaterThanEqual(inicioEsperado, pageable))
+                .thenReturn(org.springframework.data.domain.Page.empty(pageable));
 
-        bloqueioAgendaService.listarBloqueiosAtivos("gestor@barber.com", true);
+        bloqueioAgendaService.listarBloqueiosAtivos("gestor@barber.com", true, pageable);
 
-        verify(bloqueioRepository).findByDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(inicioEsperado);
+        verify(bloqueioRepository).findByDataHoraFimGreaterThanEqual(inicioEsperado, pageable);
     }
 }

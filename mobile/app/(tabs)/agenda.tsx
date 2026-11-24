@@ -91,7 +91,7 @@ export default function AgendaOperacionalScreen() {
 
   const bloqueiosQuery = useQuery({
     queryKey: ['operacional', 'bloqueios'],
-    queryFn: barbeiroApi.listarBloqueios,
+    queryFn: () => barbeiroApi.listarBloqueios(0, 50),
     enabled: Boolean(user && (user.role === 'ROLE_BARBEIRO' || user.role === 'ROLE_GESTOR')),
   });
 

@@ -88,10 +88,11 @@ export const agendamentoApi = {
     return apiRequest<string[]>(`/agendamentos/disponibilidade?${params.toString()}`);
   },
 
-  criar: (dto: AgendamentoDTO) =>
+  criar: (dto: AgendamentoDTO, idempotencyKey?: string) =>
     apiRequest<AgendamentoResponseDTO>('/agendamentos', {
       method: 'POST',
       body: dto,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     }),
 
   meusAgendamentos: async (page = 0, size = 30): Promise<AgendamentoResponseDTO[]> => {
@@ -141,7 +142,12 @@ export const barbeiroApi = {
       body: { observacao: observacao || '' },
     }),
 
-  listarBloqueios: () => apiRequest<BloqueioAgendaResponseDTO[]>('/barbeiro/bloqueios'),
+  listarBloqueios: async (page = 0, size = 50): Promise<BloqueioAgendaResponseDTO[]> => {
+    const res = await apiRequest<PageResponse<BloqueioAgendaResponseDTO>>(
+      `/barbeiro/bloqueios?page=${page}&size=${size}`,
+    );
+    return res.content ?? [];
+  },
 
   criarBloqueio: (dto: BloqueioAgendaDTO) =>
     apiRequest<BloqueioAgendaResponseDTO>('/barbeiro/bloqueios', {

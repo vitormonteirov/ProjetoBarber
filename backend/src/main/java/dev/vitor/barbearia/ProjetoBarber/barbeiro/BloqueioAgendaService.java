@@ -4,13 +4,14 @@ import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -59,15 +60,15 @@ public class BloqueioAgendaService {
     }
 
     @Transactional(readOnly = true)
-    public List<BloqueioAgendaModel> listarBloqueiosAtivos(String emailSolicitante, boolean isGestor) {
+    public Page<BloqueioAgendaModel> listarBloqueiosAtivos(String emailSolicitante, boolean isGestor, Pageable pageable) {
         Clock effectiveClock = clock != null ? clock : Clock.system(ProjetoBarberApplication.ZONE_BRASILIA);
         LocalDateTime inicioHoje = LocalDate.now(effectiveClock).atStartOfDay();
         if (isGestor) {
-            return bloqueioRepository.findByDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(inicioHoje);
+            return bloqueioRepository.findByDataHoraFimGreaterThanEqual(inicioHoje, pageable);
         }
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
-        return bloqueioRepository.findByBarbeiroEmailIgnoreCaseAndDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(
-                emailNormalizado != null ? emailNormalizado : emailSolicitante, inicioHoje);
+        return bloqueioRepository.findByBarbeiroEmailIgnoreCaseAndDataHoraFimGreaterThanEqual(
+                emailNormalizado != null ? emailNormalizado : emailSolicitante, inicioHoje, pageable);
     }
 
     @Transactional

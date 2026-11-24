@@ -83,7 +83,7 @@ export function BarberAgendaPanel({
 
   const bloqueiosQuery = useQuery({
     queryKey: ['operacional', 'bloqueios'],
-    queryFn: barbeiroApi.listarBloqueios,
+    queryFn: () => barbeiroApi.listarBloqueios(0, 50),
   });
 
   const barbeirosQuery = useQuery({

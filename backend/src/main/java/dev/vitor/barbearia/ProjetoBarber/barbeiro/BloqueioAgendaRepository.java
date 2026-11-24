@@ -1,5 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.barbeiro;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -43,9 +45,9 @@ public interface BloqueioAgendaRepository extends JpaRepository<BloqueioAgendaMo
             @Param("fimDia") LocalDateTime fimDia);
 
     @EntityGraph(attributePaths = {"barbeiro"})
-    List<BloqueioAgendaModel> findByBarbeiroEmailIgnoreCaseAndDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(
-            String email, LocalDateTime aPartirDe);
+    Page<BloqueioAgendaModel> findByBarbeiroEmailIgnoreCaseAndDataHoraFimGreaterThanEqual(
+            String email, LocalDateTime aPartirDe, Pageable pageable);
 
     @EntityGraph(attributePaths = {"barbeiro"})
-    List<BloqueioAgendaModel> findByDataHoraFimGreaterThanEqualOrderByDataHoraInicioAsc(LocalDateTime aPartirDe);
+    Page<BloqueioAgendaModel> findByDataHoraFimGreaterThanEqual(LocalDateTime aPartirDe, Pageable pageable);
 }
