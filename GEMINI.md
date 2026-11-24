@@ -100,7 +100,7 @@ ProjetoBarber/
 ├── .github/workflows/
 │   ├── ci.yml                # Backend, Web, Mobile, npm audit, Gitleaks, Hadolint e Trivy
 │   └── codeql.yml            # SAST CodeQL (Java e JS/TS)
-├── .github/dependabot.yml    # Atualizações semanais Maven, npm, Docker e Actions
+├── .github/dependabot.yml    # Apenas alertas/PRs de segurança (open-pull-requests-limit: 0 para version updates)
 ├── .gitleaks.toml / .pre-commit-config.yaml
 ├── docker-compose.yml        # Orquestração hardened (Caddy único na borda + redes internas)
 ├── docker-compose.dev.yml    # Override local (bind 127.0.0.1 sem Caddy)

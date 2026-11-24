@@ -1,10 +1,12 @@
+# Configurado com open-pull-requests-limit: 0 para desativar PRs rotineiros de versão
+# e manter apenas alertas/PRs de correção de vulnerabilidades de segurança (CVEs).
 version: 2
 updates:
   - package-ecosystem: "maven"
     directory: "/backend"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     labels:
       - "dependencies"
       - "backend"
@@ -13,7 +15,7 @@ updates:
     directory: "/web"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     labels:
       - "dependencies"
       - "web"
@@ -22,7 +24,7 @@ updates:
     directory: "/mobile"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     labels:
       - "dependencies"
       - "mobile"
@@ -31,6 +33,7 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 0
     labels:
       - "dependencies"
       - "docker"
@@ -39,6 +42,7 @@ updates:
     directory: "/web"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 0
     labels:
       - "dependencies"
       - "docker"
@@ -47,6 +51,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 0
     labels:
       - "dependencies"
       - "ci"
