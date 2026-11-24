@@ -84,11 +84,39 @@ public interface AtendimentoHistoricoRepository extends JpaRepository<Atendiment
             """)
     List<Object[]> totalizarPorBarbeiroEServico(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
 
-    /** [dataHoraAtendimento, valorPago] — projeção enxuta para o caixa diário. */
+    /** [servicoId, servicoNome, quantidade, totalPago, totalComissao] filtrado diretamente por barbeiroId no SQL. */
     @Query("""
-            SELECT h.dataHoraAtendimento, h.valorPago
+            SELECT h.servicoId, h.servicoNome, COUNT(h), SUM(h.valorPago), SUM(h.valorComissao)
+            FROM AtendimentoHistoricoModel h
+            WHERE h.barbeiroId = :barbeiroId
+              AND h.dataHoraAtendimento >= :inicio AND h.dataHoraAtendimento < :fim
+            GROUP BY h.servicoId, h.servicoNome
+            ORDER BY COUNT(h) DESC
+            """)
+    List<Object[]> totalizarPorServicoDoBarbeiro(
+            @Param("barbeiroId") Long barbeiroId,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fim") LocalDateTime fim);
+
+    /** Snapshot do nome do barbeiro no período (para barbeiros removidos do cadastro ativo), filtrado no SQL. */
+    @Query("""
+            SELECT MAX(h.barbeiroNome)
+            FROM AtendimentoHistoricoModel h
+            WHERE h.barbeiroId = :barbeiroId
+              AND h.dataHoraAtendimento >= :inicio AND h.dataHoraAtendimento < :fim
+            """)
+    java.util.Optional<String> buscarNomeBarbeiroNoHistorico(
+            @Param("barbeiroId") Long barbeiroId,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fim") LocalDateTime fim);
+
+    /** [data (LocalDate), quantidade (Long), totalPago (BigDecimal)] — evolução diária agrupada no SQL. */
+    @Query("""
+            SELECT CAST(h.dataHoraAtendimento AS LocalDate), COUNT(h), SUM(h.valorPago)
             FROM AtendimentoHistoricoModel h
             WHERE h.dataHoraAtendimento >= :inicio AND h.dataHoraAtendimento < :fim
+            GROUP BY CAST(h.dataHoraAtendimento AS LocalDate)
+            ORDER BY CAST(h.dataHoraAtendimento AS LocalDate) ASC
             """)
-    List<Object[]> listarValoresPorData(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
+    List<Object[]> totalizarPorDia(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
 }

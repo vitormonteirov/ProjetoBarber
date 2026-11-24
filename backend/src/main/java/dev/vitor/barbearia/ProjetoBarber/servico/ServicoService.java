@@ -7,6 +7,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -28,6 +30,14 @@ public class ServicoService {
     @Transactional(readOnly = true)
     public Optional<ServicoModel> buscarPorId(Long id) {
         return servicoRepository.findById(id);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ServicoModel> buscarPorIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return servicoRepository.findAllById(ids);
     }
 
     @Transactional

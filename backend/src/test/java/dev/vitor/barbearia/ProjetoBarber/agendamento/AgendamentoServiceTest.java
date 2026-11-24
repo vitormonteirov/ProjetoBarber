@@ -82,7 +82,7 @@ class AgendamentoServiceTest {
 
         when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
-        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico));
         when(agendamentoRepository.existsByClienteIdAndBarbeiroIdAndDiaLimit(eq(1L), eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
         when(agendamentoRepository.existsConflitoHorarioBarbeiro(eq(1L), eq(horarioFuturo), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
         when(agendamentoRepository.save(any(AgendamentoModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -103,7 +103,7 @@ class AgendamentoServiceTest {
         AgendamentoDTO dto = new AgendamentoDTO(null, 1L, 1L, horarioFuturo, "Marcos Avulso", "11988887777");
 
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
-        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico));
         when(agendamentoRepository.existsConflitoHorarioBarbeiro(eq(1L), eq(horarioFuturo), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
         when(agendamentoRepository.save(any(AgendamentoModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -131,7 +131,7 @@ class AgendamentoServiceTest {
         LocalDateTime novoHorario = horarioFuturo.plusHours(2);
         AlterarHorarioDTO dto = new AlterarHorarioDTO(novoHorario, "Cliente solicitou via WhatsApp");
 
-        when(agendamentoRepository.findById(5L)).thenReturn(Optional.of(agendamento));
+        when(agendamentoRepository.findByIdWithLock(5L)).thenReturn(Optional.of(agendamento));
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
         when(agendamentoRepository.existsConflitoHorarioBarbeiroIgnorandoId(eq(1L), eq(novoHorario), any(), eq(StatusAgendamento.AGENDADO), eq(5L))).thenReturn(false);
         when(agendamentoRepository.save(any(AgendamentoModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -150,7 +150,7 @@ class AgendamentoServiceTest {
 
         when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
-        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico));
         when(agendamentoRepository.existsByClienteIdAndBarbeiroIdAndDiaLimit(eq(1L), eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
         when(agendamentoRepository.existsConflitoHorarioBarbeiro(eq(1L), eq(horarioFuturo), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(true);
 
@@ -169,7 +169,7 @@ class AgendamentoServiceTest {
                 .status(StatusAgendamento.AGENDADO)
                 .build();
 
-        when(agendamentoRepository.findById(10L)).thenReturn(Optional.of(agendamento));
+        when(agendamentoRepository.findByIdWithLock(10L)).thenReturn(Optional.of(agendamento));
 
         assertThrows(BusinessRuleException.class, () -> agendamentoService.cancelar(10L));
     }
@@ -188,7 +188,7 @@ class AgendamentoServiceTest {
                 .status(StatusAgendamento.AGENDADO)
                 .build();
 
-        when(agendamentoRepository.findById(20L)).thenReturn(Optional.of(agendamento));
+        when(agendamentoRepository.findByIdWithLock(20L)).thenReturn(Optional.of(agendamento));
         when(historicoRepository.existsByAgendamentoId(20L)).thenReturn(false);
         when(historicoRepository.save(any(AtendimentoHistoricoModel.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -218,7 +218,7 @@ class AgendamentoServiceTest {
 
         when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
-        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico));
 
         // 1. Tentativa antes do início do expediente (08:00 quando abre às 09:00)
         LocalDateTime antesExpediente = LocalDateTime.now().plusDays(1).withHour(8).withMinute(0);
@@ -255,7 +255,7 @@ class AgendamentoServiceTest {
         ServicoModel servico30Min = ServicoModel.builder()
                 .id(2L).nome("Corte Rápido").duracaoMinutos(30).preco(new BigDecimal("35.00")).ativo(true).build();
 
-        when(servicoService.buscarPorId(2L)).thenReturn(Optional.of(servico30Min));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico30Min));
         when(barbeiroService.buscarPorId(1L)).thenReturn(Optional.of(barbeiro));
         when(agendamentoRepository.findByBarbeiroIdAndPeriodoAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
                 .thenReturn(java.util.List.of());
@@ -283,7 +283,7 @@ class AgendamentoServiceTest {
                 .status(StatusAgendamento.AGENDADO)
                 .build();
 
-        when(agendamentoRepository.findById(30L)).thenReturn(Optional.of(agendamento));
+        when(agendamentoRepository.findByIdWithLock(30L)).thenReturn(Optional.of(agendamento));
         when(agendamentoRepository.save(any(AgendamentoModel.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -296,7 +296,7 @@ class AgendamentoServiceTest {
     }
 
     @Test
-    @DisplayName("Deve agendar múltiplos serviços (carrinho) somando duração total e preço automaticamente")
+    @DisplayName("Deve agendar múltiplos serviços (carrinho) em lote sem N+1 somando duração total e preço automaticamente")
     void deveAgendarMultiplosServicosSomandoDuracaoEPreco() {
         ServicoModel servicoBarba = ServicoModel.builder()
                 .id(2L).nome("Barba Terapia").duracaoMinutos(30).preco(new BigDecimal("35.00")).ativo(true).build();
@@ -306,8 +306,7 @@ class AgendamentoServiceTest {
 
         when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
-        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
-        when(servicoService.buscarPorId(2L)).thenReturn(Optional.of(servicoBarba));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico, servicoBarba));
         when(agendamentoRepository.existsByClienteIdAndBarbeiroIdAndDiaLimit(eq(1L), eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
         when(agendamentoRepository.existsConflitoHorarioBarbeiro(eq(1L), eq(horarioFuturo), eq(horarioFuturo.plusMinutes(70)), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
         when(agendamentoRepository.save(any(AgendamentoModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -319,6 +318,8 @@ class AgendamentoServiceTest {
         assertEquals(70, resultado.getDuracaoTotalMinutos());
         assertEquals("Corte Degrade + Barba Terapia", resultado.getDescricaoServicos());
         assertEquals(horarioFuturo.plusMinutes(70), resultado.getDataHoraFim());
+        verify(servicoService, times(1)).buscarPorIds(any());
+        verify(servicoService, never()).buscarPorId(any());
     }
 
     @Test
@@ -328,7 +329,7 @@ class AgendamentoServiceTest {
 
         when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
-        when(servicoService.buscarPorId(1L)).thenReturn(Optional.of(servico));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico));
         when(bloqueioAgendaRepository.existsConflitoBloqueio(eq(1L), eq(horarioFuturo), eq(horarioFuturo.plusMinutes(40)))).thenReturn(true);
 
         BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> agendamentoService.agendar(dto));
@@ -430,7 +431,7 @@ class AgendamentoServiceTest {
                 .id(10L).nome("Combo Longo").duracaoMinutos(120).preco(new BigDecimal("100.00")).ativo(true).build();
 
         when(barbeiroService.buscarPorId(1L)).thenReturn(Optional.of(barbeiro));
-        when(servicoService.buscarPorId(10L)).thenReturn(Optional.of(servicoLongo));
+        when(servicoService.buscarPorIds(java.util.Set.of(10L))).thenReturn(java.util.List.of(servicoLongo));
         when(agendamentoRepository.findByBarbeiroIdAndPeriodoAndStatus(eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO)))
                 .thenReturn(java.util.List.of());
 
@@ -442,7 +443,7 @@ class AgendamentoServiceTest {
         );
 
         assertTrue(slots.isEmpty(), "Combo de 120min em expediente de 90min (22:00-23:30) não deve gerar slots nem entrar em loop");
-        verify(servicoService, times(1)).buscarPorId(10L);
+        verify(servicoService, times(1)).buscarPorIds(java.util.Set.of(10L));
     }
 
     @Test
@@ -489,7 +490,7 @@ class AgendamentoServiceTest {
                 .status(StatusAgendamento.AGENDADO)
                 .build();
 
-        when(agendamentoRepository.findById(40L)).thenReturn(Optional.of(decimo));
+        when(agendamentoRepository.findByIdWithLock(40L)).thenReturn(Optional.of(decimo));
         when(historicoRepository.existsByAgendamentoId(40L)).thenReturn(false);
         when(historicoRepository.countByClienteId(1L)).thenReturn(9L);
         when(historicoRepository.save(any(AtendimentoHistoricoModel.class)))
@@ -511,7 +512,7 @@ class AgendamentoServiceTest {
                 .status(StatusAgendamento.AGENDADO)
                 .build();
 
-        when(agendamentoRepository.findById(41L)).thenReturn(Optional.of(decimoPrimeiro));
+        when(agendamentoRepository.findByIdWithLock(41L)).thenReturn(Optional.of(decimoPrimeiro));
         when(historicoRepository.existsByAgendamentoId(41L)).thenReturn(false);
         when(historicoRepository.countByClienteId(1L)).thenReturn(10L);
 

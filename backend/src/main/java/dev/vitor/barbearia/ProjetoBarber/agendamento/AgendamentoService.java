@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.event.AgendamentoCanceladoEvent;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.event.AgendamentoCriadoEvent;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -35,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -54,6 +57,11 @@ public class AgendamentoService {
     private final BloqueioAgendaRepository bloqueioAgendaRepository;
     private final AgendamentoMapper agendamentoMapper;
     private final FidelidadePolicy fidelidadePolicy;
+    private final Clock clock;
+
+    private LocalDateTime agoraBrasilia() {
+        return LocalDateTime.now(clock != null ? clock : Clock.system(ProjetoBarberApplication.ZONE_BRASILIA));
+    }
 
     @Transactional(readOnly = true)
     public FidelidadeClienteDTO obterFidelidadePorEmail(String email) {
@@ -220,21 +228,13 @@ public class AgendamentoService {
             throw new BusinessRuleException("O barbeiro selecionado está inativo.");
         }
 
-        // Resolução de Serviço(s) — deduplica e limita quantidade por agendamento
+        // Resolução de Serviço(s) em lote (evita N+1) — deduplica e limita quantidade por agendamento
         Set<Long> idsServicos = extrairServicosUnicosLimitados(dto.servicoIds(), dto.servicoId());
         if (idsServicos.isEmpty()) {
             throw new BusinessRuleException("Selecione pelo menos um serviço para realizar o agendamento.");
         }
 
-        List<ServicoModel> servicosSelecionados = new ArrayList<>();
-        for (Long sId : idsServicos) {
-            ServicoModel s = servicoService.buscarPorId(sId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Serviço não encontrado com ID: " + sId));
-            if (Boolean.FALSE.equals(s.getAtivo())) {
-                throw new BusinessRuleException("O serviço selecionado está inativo: " + s.getNome());
-            }
-            servicosSelecionados.add(s);
-        }
+        List<ServicoModel> servicosSelecionados = carregarServicosAtivosEmLote(idsServicos);
         ServicoModel servicoPrincipal = servicosSelecionados.get(0);
         int duracaoMinutos = servicosSelecionados.stream()
                 .mapToInt(s -> s.getDuracaoMinutos() != null && s.getDuracaoMinutos() > 0 ? s.getDuracaoMinutos() : 30)
@@ -306,8 +306,9 @@ public class AgendamentoService {
 
     @Transactional
     public AgendamentoModel cancelar(Long id, String emailSolicitante, boolean isGestor) {
-        AgendamentoModel agendamento = agendamentoRepository.findById(id)
+        AgendamentoModel agendamento = agendamentoRepository.findByIdWithLock(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + id));
+        inicializarRelacionamentos(agendamento);
 
         if (!isGestor) {
             ClienteModel cliente = agendamento.getCliente();
@@ -332,7 +333,7 @@ public class AgendamentoService {
         }
 
         LocalDateTime limiteCancelamento = agendamento.getDataHora().minusHours(1);
-        if (LocalDateTime.now(dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication.ZONE_BRASILIA).isAfter(limiteCancelamento)) {
+        if (agoraBrasilia().isAfter(limiteCancelamento)) {
             throw new BusinessRuleException("Agendamentos só podem ser cancelados com pelo menos 1 hora de antecedência.");
         }
 
@@ -344,8 +345,9 @@ public class AgendamentoService {
 
     @Transactional
     public AgendamentoModel alterarHorarioPeloBarbeiroOuGestor(Long agendamentoId, String emailSolicitante, boolean isGestor, AlterarHorarioDTO dto) {
-        AgendamentoModel agendamento = agendamentoRepository.findById(agendamentoId)
+        AgendamentoModel agendamento = agendamentoRepository.findByIdWithLock(agendamentoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
+        inicializarRelacionamentos(agendamento);
 
         String emailBarbeiro = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(agendamento.getBarbeiro().getEmail());
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
@@ -391,8 +393,9 @@ public class AgendamentoService {
 
     @Transactional
     public AgendamentoModel cancelarPeloBarbeiroOuGestor(Long agendamentoId, String emailSolicitante, boolean isGestor, CancelarAgendamentoBarbeiroDTO dto) {
-        AgendamentoModel agendamento = agendamentoRepository.findById(agendamentoId)
+        AgendamentoModel agendamento = agendamentoRepository.findByIdWithLock(agendamentoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
+        inicializarRelacionamentos(agendamento);
 
         String emailBarbeiro = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(agendamento.getBarbeiro().getEmail());
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
@@ -452,8 +455,9 @@ public class AgendamentoService {
      */
     @Transactional
     public AgendamentoModel marcarNaoCompareceu(Long agendamentoId, String emailSolicitante, boolean isGestor, String observacao) {
-        AgendamentoModel agendamento = agendamentoRepository.findById(agendamentoId)
+        AgendamentoModel agendamento = agendamentoRepository.findByIdWithLock(agendamentoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
+        inicializarRelacionamentos(agendamento);
 
         String emailBarbeiro = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(agendamento.getBarbeiro().getEmail());
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
@@ -479,7 +483,7 @@ public class AgendamentoService {
      */
     @Transactional
     public AtendimentoHistoricoModel concluirAtendimento(Long agendamentoId, String emailSolicitante, boolean isGestor, ConcluirAtendimentoDTO dto) {
-        AgendamentoModel agendamento = agendamentoRepository.findById(agendamentoId)
+        AgendamentoModel agendamento = agendamentoRepository.findByIdWithLock(agendamentoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
 
         BarbeiroModel barbeiro = agendamento.getBarbeiro();
@@ -491,7 +495,7 @@ public class AgendamentoService {
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
             throw new BusinessRuleException("Apenas agendamentos com status AGENDADO podem ser concluídos.");
         }
-        LocalDateTime agoraBrasilia = LocalDateTime.now(dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication.ZONE_BRASILIA);
+        LocalDateTime agoraBrasilia = agoraBrasilia();
         if (agendamento.getDataHora().isAfter(agoraBrasilia)) {
             throw new BusinessRuleException("Não é possível concluir um atendimento que ainda não começou.");
         }
@@ -564,6 +568,40 @@ public class AgendamentoService {
         return historicoRepository.save(historico);
     }
 
+    /**
+     * Garante que proxies LAZY utilizados pelo AgendamentoMapper fora da transação (open-in-view=false)
+     * estejam inicializados quando a entidade é carregada via findByIdWithLock (sem outer join).
+     */
+    private void inicializarRelacionamentos(AgendamentoModel agendamento) {
+        if (agendamento.getBarbeiro() != null) {
+            agendamento.getBarbeiro().getNome();
+        }
+        if (agendamento.getCliente() != null) {
+            agendamento.getCliente().getNome();
+        }
+        if (agendamento.getServico() != null) {
+            agendamento.getServico().getNome();
+        }
+    }
+
+    private List<ServicoModel> carregarServicosAtivosEmLote(Set<Long> idsServicos) {
+        Map<Long, ServicoModel> encontrados = servicoService.buscarPorIds(idsServicos).stream()
+                .collect(Collectors.toMap(ServicoModel::getId, Function.identity(), (a, b) -> a));
+
+        List<ServicoModel> ordenados = new ArrayList<>(idsServicos.size());
+        for (Long sId : idsServicos) {
+            ServicoModel servico = encontrados.get(sId);
+            if (servico == null) {
+                throw new ResourceNotFoundException("Serviço não encontrado com ID: " + sId);
+            }
+            if (Boolean.FALSE.equals(servico.getAtivo())) {
+                throw new BusinessRuleException("O serviço selecionado está inativo: " + servico.getNome());
+            }
+            ordenados.add(servico);
+        }
+        return ordenados;
+    }
+
     private String truncarSeguro(String valor, int maxLength) {
         if (valor == null || valor.length() <= maxLength) {
             return valor;
@@ -590,17 +628,10 @@ public class AgendamentoService {
         Set<Long> idsUnicos = extrairServicosUnicosLimitados(servicoIds, null);
         int duracaoMinutos = 30;
         if (!idsUnicos.isEmpty()) {
-            int soma = 0;
-            for (Long sId : idsUnicos) {
-                ServicoModel servico = servicoService.buscarPorId(sId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Serviço não encontrado: " + sId));
-                if (Boolean.FALSE.equals(servico.getAtivo())) {
-                    throw new BusinessRuleException("O serviço selecionado está inativo: " + servico.getNome());
-                }
-                soma += (servico.getDuracaoMinutos() != null && servico.getDuracaoMinutos() > 0)
-                        ? servico.getDuracaoMinutos()
-                        : 30;
-            }
+            List<ServicoModel> servicos = carregarServicosAtivosEmLote(idsUnicos);
+            int soma = servicos.stream()
+                    .mapToInt(s -> s.getDuracaoMinutos() != null && s.getDuracaoMinutos() > 0 ? s.getDuracaoMinutos() : 30)
+                    .sum();
             if (soma > 0) {
                 duracaoMinutos = soma;
             }
@@ -635,7 +666,7 @@ public class AgendamentoService {
 
         LocalDateTime pausaInicioDt = (inicioPausa != null && fimPausa != null) ? data.atTime(inicioPausa) : null;
         LocalDateTime pausaFimDt = (inicioPausa != null && fimPausa != null) ? data.atTime(fimPausa) : null;
-        LocalDateTime agoraBrasilia = LocalDateTime.now(dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication.ZONE_BRASILIA);
+        LocalDateTime agoraBrasilia = agoraBrasilia();
 
         while (!slotInicio.plusMinutes(duracaoMinutos).isAfter(limiteExpediente)) {
             final LocalDateTime inicioAtual = slotInicio;

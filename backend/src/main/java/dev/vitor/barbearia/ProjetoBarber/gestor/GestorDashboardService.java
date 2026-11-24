@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.gestor;
 
+import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoRepository;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.StatusAgendamento;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -35,11 +37,12 @@ public class GestorDashboardService {
     private final AgendamentoRepository agendamentoRepository;
     private final BarbeiroRepository barbeiroRepository;
     private final AtendimentoHistoricoRepository historicoRepository;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public DashboardResponseDTO obterMetricas(LocalDateTime inicio, LocalDateTime fim) {
         LocalDateTime de = inicio != null ? inicio : LocalDate.of(2000, 1, 1).atStartOfDay();
-        LocalDateTime ate = fim != null ? fim : LocalDate.now().plusYears(10).atStartOfDay();
+        LocalDateTime ate = fim != null ? fim : hoje().plusYears(10).atStartOfDay();
 
         boolean temFiltroPeriodo = (inicio != null && fim != null);
         long totalAgendamentos = temFiltroPeriodo
@@ -190,17 +193,15 @@ public class GestorDashboardService {
                 ))
                 .toList();
 
-        // 4. Evolução diária do caixa
-        Map<LocalDate, BigDecimal> valorPorDia = new TreeMap<>();
-        Map<LocalDate, Long> qtdPorDia = new TreeMap<>();
-        for (Object[] r : historicoRepository.listarValoresPorData(intervalo.inicio(), intervalo.fimExclusivo())) {
-            LocalDate dia = ((LocalDateTime) r[0]).toLocalDate();
-            BigDecimal val = toMoney((BigDecimal) r[1]);
-            valorPorDia.merge(dia, val, BigDecimal::add);
-            qtdPorDia.merge(dia, 1L, Long::sum);
-        }
-        List<CaixaDiarioDTO> porDia = valorPorDia.entrySet().stream()
-                .map(e -> new CaixaDiarioDTO(e.getKey(), qtdPorDia.getOrDefault(e.getKey(), 0L), e.getValue()))
+        // 4. Evolução diária do caixa (agrupada diretamente no SQL)
+        List<CaixaDiarioDTO> porDia = historicoRepository
+                .totalizarPorDia(intervalo.inicio(), intervalo.fimExclusivo())
+                .stream()
+                .map(r -> new CaixaDiarioDTO(
+                        toLocalDate(r[0]),
+                        ((Number) r[1]).longValue(),
+                        toMoney((BigDecimal) r[2])
+                ))
                 .toList();
 
         BigDecimal ticketMedio = totalRealizados > 0
@@ -264,12 +265,9 @@ public class GestorDashboardService {
         BigDecimal percentualAplicado = (percentualPersonalizado != null ? percentualPersonalizado : percentualCadastrado)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        // Detalhamento por serviço realizado pelo barbeiro no período
-        List<Object[]> rowsServico = historicoRepository
-                .totalizarPorBarbeiroEServico(intervalo.inicio(), intervalo.fimExclusivo())
-                .stream()
-                .filter(r -> Objects.equals(r[0], barbeiroId))
-                .toList();
+        // Detalhamento por serviço realizado pelo barbeiro no período (filtrado diretamente no SQL)
+        List<Object[]> rowsServico = historicoRepository.totalizarPorServicoDoBarbeiro(
+                barbeiroId, intervalo.inicio(), intervalo.fimExclusivo());
 
         List<ItemComissaoServicoDTO> itens = new ArrayList<>();
         long totalAtendimentos = 0L;
@@ -278,11 +276,11 @@ public class GestorDashboardService {
         BigDecimal comissaoCalculada = ZERO;
 
         for (Object[] r : rowsServico) {
-            Long sId = (Long) r[1];
-            String sNome = (String) r[2];
-            Long qtd = (Long) r[3];
-            BigDecimal pago = toMoney((BigDecimal) r[4]);
-            BigDecimal comReg = toMoney((BigDecimal) r[5]);
+            Long sId = (Long) r[0];
+            String sNome = (String) r[1];
+            Long qtd = ((Number) r[2]).longValue();
+            BigDecimal pago = toMoney((BigDecimal) r[3]);
+            BigDecimal comReg = toMoney((BigDecimal) r[4]);
             BigDecimal comCalc = pago.multiply(percentualAplicado).divide(CEM, 2, RoundingMode.HALF_UP);
 
             totalAtendimentos += qtd;
@@ -292,14 +290,10 @@ public class GestorDashboardService {
 
             itens.add(new ItemComissaoServicoDTO(sId, sNome, qtd, pago, comReg, comCalc));
         }
-        itens.sort(Comparator.comparing(ItemComissaoServicoDTO::quantidade).reversed());
 
-        // Nome do barbeiro: cadastro atual ou snapshot do histórico
+        // Nome do barbeiro: cadastro atual ou snapshot do histórico (filtrado no SQL)
         String nomeBarbeiro = barbeiroOpt.map(BarbeiroModel::getNome).orElseGet(() ->
-                historicoRepository.totalizarPorBarbeiro(intervalo.inicio(), intervalo.fimExclusivo()).stream()
-                        .filter(r -> Objects.equals(r[0], barbeiroId))
-                        .map(r -> (String) r[1])
-                        .findFirst()
+                historicoRepository.buscarNomeBarbeiroNoHistorico(barbeiroId, intervalo.inicio(), intervalo.fimExclusivo())
                         .orElse("Barbeiro #" + barbeiroId));
         Boolean ativo = barbeiroOpt.map(BarbeiroModel::getAtivo).orElse(Boolean.FALSE);
 
@@ -323,12 +317,29 @@ public class GestorDashboardService {
     }
 
     private IntervaloPeriodo resolverIntervalo(LocalDate dataInicio, LocalDate dataFim) {
-        LocalDate fim = dataFim != null ? dataFim : LocalDate.now();
+        LocalDate fim = dataFim != null ? dataFim : hoje();
         LocalDate inicio = dataInicio != null ? dataInicio : fim.withDayOfMonth(1);
         if (inicio.isAfter(fim)) {
             throw new BusinessRuleException("A data inicial não pode ser posterior à data final.");
         }
         return new IntervaloPeriodo(inicio, fim, inicio.atStartOfDay(), fim.plusDays(1).atStartOfDay());
+    }
+
+    private LocalDate hoje() {
+        return LocalDate.now(clock != null ? clock : Clock.system(ProjetoBarberApplication.ZONE_BRASILIA));
+    }
+
+    private LocalDate toLocalDate(Object valor) {
+        if (valor instanceof LocalDate ld) {
+            return ld;
+        }
+        if (valor instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        if (valor instanceof LocalDateTime ldt) {
+            return ldt.toLocalDate();
+        }
+        return LocalDate.parse(String.valueOf(valor));
     }
 
     private BigDecimal toMoney(BigDecimal val) {
