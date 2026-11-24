@@ -18,15 +18,16 @@ export type FormaPagamento =
   | 'CARTAO_DEBITO'
   | 'CARTAO_CREDITO';
 
-export interface PageResponse<T> {
-  content: T[];
-  totalElements: number;
-  totalPages: number;
+export interface PageMetadata {
   size: number;
   number: number;
-  first: boolean;
-  last: boolean;
-  empty: boolean;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  page: PageMetadata;
 }
 
 export interface ApiProblemDetail {

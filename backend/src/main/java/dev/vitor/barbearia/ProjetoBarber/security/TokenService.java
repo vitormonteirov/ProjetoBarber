@@ -4,11 +4,13 @@ import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioModel;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -24,11 +26,18 @@ public class TokenService {
     private final SecretKey signingKey;
     private final String issuer;
     private final long expirationHours;
+    private final Clock clock;
 
+    public TokenService(String secret, String issuer, long expirationHours) {
+        this(secret, issuer, expirationHours, Clock.systemUTC());
+    }
+
+    @Autowired
     public TokenService(
             @Value("${api.security.token.secret:}") String secret,
             @Value("${api.security.token.issuer:ProjetoBarber-API}") String issuer,
-            @Value("${api.security.token.expiration-hours:8}") long expirationHours) {
+            @Value("${api.security.token.expiration-hours:8}") long expirationHours,
+            Clock clock) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException(
                     "JWT_SECRET não configurado! Defina api.security.token.secret / JWT_SECRET antes de iniciar a aplicação.");
@@ -40,10 +49,11 @@ public class TokenService {
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.issuer = issuer;
         this.expirationHours = expirationHours;
+        this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
     public String gerarToken(UsuarioModel usuario) {
-        Instant agora = Instant.now();
+        Instant agora = Instant.now(clock);
         Instant expiracao = agora.plus(expirationHours, ChronoUnit.HOURS);
 
         return Jwts.builder()
