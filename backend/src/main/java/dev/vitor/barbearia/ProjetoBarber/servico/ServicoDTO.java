@@ -1,6 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.servico;
 
 import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -14,12 +15,13 @@ public record ServicoDTO(
     @Size(max = 120, message = "O nome do serviço deve ter no máximo 120 caracteres.")
     String nome,
 
-    @Size(max = 500, message = "A descrição do serviço deve ter no máximo 500 caracteres.")
+    @Size(max = 255, message = "A descrição do serviço deve ter no máximo 255 caracteres.")
     String descricao,
 
     @NotNull(message = "O preço do serviço é obrigatório.")
     @Positive(message = "O preço deve ser maior que zero.")
     @DecimalMax(value = "99999.99", message = "O preço excede o limite máximo permitido.")
+    @Digits(integer = 8, fraction = 2, message = "O preço deve ter no máximo 8 dígitos inteiros e 2 casas decimais.")
     BigDecimal preco,
 
     @NotNull(message = "A duração em minutos é obrigatória.")
