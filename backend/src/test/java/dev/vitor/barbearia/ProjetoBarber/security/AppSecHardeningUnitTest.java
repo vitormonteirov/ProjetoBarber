@@ -166,14 +166,17 @@ class AppSecHardeningUnitTest {
 
     @Test
     @DisplayName("GlobalExceptionHandler trata 4xx corretamente, oculta detalhes SQL em 409/500 e suporta ObjectError")
-    void globalExceptionHandlerNaoVazaDetalhesInternos() {
+    void globalExceptionHandlerNaoVazaDetalhesInternos() throws Exception {
         GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        var webReq = new org.springframework.web.context.request.ServletWebRequest(
+                new MockHttpServletRequest("POST", "/api/clientes"));
 
-        // JSON malformado -> 400 genérico
+        // JSON malformado -> 400 genérico via ResponseEntityExceptionHandler
         var parseEx = new HttpMessageNotReadableException(
                 "Unexpected character at line 1",
                 new MockHttpInputMessage("{}".getBytes(StandardCharsets.UTF_8)));
-        ProblemDetail badJson = handler.handleMalformedRequest(parseEx);
+        ProblemDetail badJson = (ProblemDetail) handler.handleException(parseEx, webReq).getBody();
+        assertNotNull(badJson);
         assertEquals(400, badJson.getStatus());
         assertFalse(badJson.getDetail().contains("Unexpected character"));
 
@@ -187,7 +190,8 @@ class AppSecHardeningUnitTest {
         var bindingResult = new BeanPropertyBindingResult(new Object(), "dto");
         bindingResult.addError(new ObjectError("dto", "Erro de validação global"));
         var validationEx = new MethodArgumentNotValidException(null, bindingResult);
-        ProblemDetail validationProblem = handler.handleValidationExceptions(validationEx);
+        ProblemDetail validationProblem = (ProblemDetail) handler.handleException(validationEx, webReq).getBody();
+        assertNotNull(validationProblem);
         assertEquals(400, validationProblem.getStatus());
         assertNotNull(validationProblem.getProperties());
         assertTrue(validationProblem.getProperties().get("errors").toString().contains("Erro de validação global"));
