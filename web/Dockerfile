@@ -2,7 +2,7 @@
 # ESTÁGIO 1: Dependências e Build do Next.js (com acesso a ../shared)
 # Contexto esperado: raiz do repositório (.)
 # ==============================================================================
-FROM node:22.14.0-alpine AS builder
+FROM node:26.13.1-alpine AS builder
 WORKDIR /app
 
 # Camada compartilhada (Opção A)
@@ -24,7 +24,7 @@ RUN npm run build
 # ==============================================================================
 # ESTÁGIO 2: Runtime Standalone Enxuto com Usuário Não-Root e Diretório Imutável
 # ==============================================================================
-FROM node:22.14.0-alpine AS runner
+FROM node:26.13.1-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \
