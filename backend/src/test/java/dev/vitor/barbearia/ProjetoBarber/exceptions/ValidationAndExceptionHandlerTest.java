@@ -222,6 +222,75 @@ class ValidationAndExceptionHandlerTest {
 
         ProblemDetail lockTimeout = handler.handlePessimisticLockingFailure(new LockTimeoutException("timeout 5000ms"));
         assertEquals(HttpStatus.CONFLICT.value(), lockTimeout.getStatus());
+
+        org.slf4j.MDC.put(dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter.MDC_CORRELATION_ID_KEY, "corr-409-test");
+        try {
+            ProblemDetail conflict = handler.handleConflictException(new ConflictException("Horário ocupado."));
+            assertEquals(HttpStatus.CONFLICT.value(), conflict.getStatus());
+            assertEquals("Horário ocupado.", conflict.getDetail());
+            assertEquals("corr-409-test", conflict.getProperties().get("correlationId"));
+        } finally {
+            org.slf4j.MDC.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("PageableSortValidator deve aceitar campos da allowlist e rejeitar propriedades inválidas ou sensíveis com 400")
+    void pageableSortValidatorDeveValidarAllowlist() {
+        Set<String> allowlist = Set.of("id", "nome", "ativo");
+
+        PageableSortValidator.validate(
+                org.springframework.data.domain.PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("nome")),
+                allowlist);
+
+        BusinessRuleException exSensivel = org.junit.jupiter.api.Assertions.assertThrows(
+                BusinessRuleException.class,
+                () -> PageableSortValidator.validate(
+                        org.springframework.data.domain.PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("senha")),
+                        allowlist));
+        assertTrue(exSensivel.getMessage().contains("senha"));
+
+        BusinessRuleException exMuitos = org.junit.jupiter.api.Assertions.assertThrows(
+                BusinessRuleException.class,
+                () -> PageableSortValidator.validate(
+                        org.springframework.data.domain.PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("id", "nome", "ativo", "id")),
+                        allowlist));
+        assertTrue(exMuitos.getMessage().contains("máximo"));
+    }
+
+    @Test
+    @DisplayName("Controllers buscarPorId devem lançar ResourceNotFoundException (RFC 7807 404) para inexistentes e inativos (não-gestor)")
+    void controllersBuscarPorIdDevemLancarResourceNotFoundException() {
+        var barbeiroService = mock(dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService.class);
+        var barbeiroController = new dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroController(
+                barbeiroService, new dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroMapper());
+        var barbeiroInativo = dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel.builder()
+                .id(10L).nome("Inativo").ativo(false).build();
+        when(barbeiroService.buscarPorId(10L)).thenReturn(java.util.Optional.of(barbeiroInativo));
+        when(barbeiroService.buscarPorId(99L)).thenReturn(java.util.Optional.empty());
+
+        org.junit.jupiter.api.Assertions.assertThrows(ResourceNotFoundException.class,
+                () -> barbeiroController.buscarPorId(10L, null));
+        org.junit.jupiter.api.Assertions.assertThrows(ResourceNotFoundException.class,
+                () -> barbeiroController.buscarPorId(99L, null));
+
+        var servicoService = mock(dev.vitor.barbearia.ProjetoBarber.servico.ServicoService.class);
+        var servicoController = new dev.vitor.barbearia.ProjetoBarber.servico.ServicoController(
+                servicoService, new dev.vitor.barbearia.ProjetoBarber.servico.ServicoMapper());
+        var servicoInativo = dev.vitor.barbearia.ProjetoBarber.servico.ServicoModel.builder()
+                .id(20L).nome("Antigo").ativo(false).build();
+        when(servicoService.buscarPorId(20L)).thenReturn(java.util.Optional.of(servicoInativo));
+
+        org.junit.jupiter.api.Assertions.assertThrows(ResourceNotFoundException.class,
+                () -> servicoController.buscarPorId(20L, null));
+
+        var clienteService = mock(dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService.class);
+        var clienteController = new dev.vitor.barbearia.ProjetoBarber.cliente.ClienteController(
+                clienteService, new dev.vitor.barbearia.ProjetoBarber.cliente.ClienteMapper());
+        when(clienteService.buscarPorIdAutorizado(30L, null)).thenReturn(java.util.Optional.empty());
+
+        org.junit.jupiter.api.Assertions.assertThrows(ResourceNotFoundException.class,
+                () -> clienteController.buscarPorId(30L, null));
     }
 
     @Test

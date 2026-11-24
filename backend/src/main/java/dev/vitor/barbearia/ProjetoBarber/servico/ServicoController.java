@@ -1,5 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.servico;
 
+import dev.vitor.barbearia.ProjetoBarber.exceptions.PageableSortValidator;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,10 +15,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
+
 @RestController
 @RequestMapping("/api/servicos")
 @RequiredArgsConstructor
 public class ServicoController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "nome", "preco", "duracaoMinutos", "ativo");
 
     private final ServicoService servicoService;
     private final ServicoMapper servicoMapper;
@@ -26,6 +32,7 @@ public class ServicoController {
             @RequestParam(defaultValue = "true") boolean apenasAtivos,
             @PageableDefault(size = 10) Pageable pageable,
             @AuthenticationPrincipal UserDetails userDetails) {
+        PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
         boolean filtrarAtivos = apenasAtivos || !SecurityUtils.isGestor(userDetails);
         Page<ServicoModel> servicos = filtrarAtivos
                 ? servicoService.listarAtivos(pageable)
@@ -37,11 +44,10 @@ public class ServicoController {
     public ResponseEntity<ServicoResponseDTO> buscarPorId(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
-        return servicoService.buscarPorId(id)
+        ServicoModel servico = servicoService.buscarPorId(id)
                 .filter(s -> Boolean.TRUE.equals(s.getAtivo()) || SecurityUtils.isGestor(userDetails))
-                .map(servicoMapper::toResponseDTO)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResourceNotFoundException("Serviço não encontrado com ID: " + id));
+        return ResponseEntity.ok(servicoMapper.toResponseDTO(servico));
     }
 
     @PostMapping

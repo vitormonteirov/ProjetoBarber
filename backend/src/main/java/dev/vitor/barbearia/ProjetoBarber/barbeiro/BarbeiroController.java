@@ -1,5 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.barbeiro;
 
+import dev.vitor.barbearia.ProjetoBarber.exceptions.PageableSortValidator;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -12,10 +14,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
+
 @RestController
 @RequestMapping("/api/barbeiros")
 @RequiredArgsConstructor
 public class BarbeiroController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "nome", "ativo");
 
     private final BarbeiroService barbeiroService;
     private final BarbeiroMapper barbeiroMapper;
@@ -25,6 +31,7 @@ public class BarbeiroController {
             @RequestParam(defaultValue = "true") boolean apenasAtivos,
             @PageableDefault(size = 10) Pageable pageable,
             @AuthenticationPrincipal UserDetails userDetails) {
+        PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
         boolean filtrarAtivos = apenasAtivos || !SecurityUtils.isGestor(userDetails);
         Page<BarbeiroModel> barbeiros = filtrarAtivos
                 ? barbeiroService.listarAtivos(pageable)
@@ -36,11 +43,10 @@ public class BarbeiroController {
     public ResponseEntity<BarbeiroPublicoResponseDTO> buscarPorId(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
-        return barbeiroService.buscarPorId(id)
+        BarbeiroModel barbeiro = barbeiroService.buscarPorId(id)
                 .filter(b -> Boolean.TRUE.equals(b.getAtivo()) || SecurityUtils.isGestor(userDetails))
-                .map(barbeiroMapper::toPublicoResponseDTO)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResourceNotFoundException("Barbeiro não encontrado com ID: " + id));
+        return ResponseEntity.ok(barbeiroMapper.toPublicoResponseDTO(barbeiro));
     }
 
     @PutMapping("/{id}")

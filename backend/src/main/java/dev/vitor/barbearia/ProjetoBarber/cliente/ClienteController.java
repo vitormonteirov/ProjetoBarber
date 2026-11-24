@@ -1,5 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.cliente;
 
+import dev.vitor.barbearia.ProjetoBarber.exceptions.PageableSortValidator;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -12,10 +14,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
+
 @RestController
 @RequestMapping("/api/clientes")
 @RequiredArgsConstructor
 public class ClienteController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "nome", "email", "ativo");
 
     private final ClienteService clienteService;
     private final ClienteMapper clienteMapper;
@@ -25,6 +31,7 @@ public class ClienteController {
     public ResponseEntity<Page<ClienteResponseDTO>> listar(
             @RequestParam(defaultValue = "true") boolean apenasAtivos,
             @PageableDefault(size = 10) Pageable pageable) {
+        PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
         Page<ClienteModel> clientes = apenasAtivos
                 ? clienteService.listarAtivos(pageable)
                 : clienteService.listarTodos(pageable);
@@ -36,10 +43,9 @@ public class ClienteController {
     public ResponseEntity<ClienteResponseDTO> buscarPorId(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
-        return clienteService.buscarPorIdAutorizado(id, userDetails)
-                .map(clienteMapper::toResponseDTO)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        ClienteModel cliente = clienteService.buscarPorIdAutorizado(id, userDetails)
+                .orElseThrow(() -> new ResourceNotFoundException("Cliente não encontrado com ID: " + id));
+        return ResponseEntity.ok(clienteMapper.toResponseDTO(cliente));
     }
 
     @PostMapping

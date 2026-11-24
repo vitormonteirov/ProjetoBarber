@@ -4,6 +4,7 @@ import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroMapper;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroResponseDTO;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroService;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.PageableSortValidator;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseDTO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,12 +20,19 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/gestor")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('GESTOR')")
 public class GestorDashboardController {
+
+    private static final Set<String> ALLOWED_HISTORICO_SORT_FIELDS = Set.of(
+            "id", "dataHoraAtendimento", "dataHoraConclusao", "valorPago", "valorComissao",
+            "formaPagamento", "barbeiroNome", "servicoNome");
+    private static final Set<String> ALLOWED_BARBEIRO_SORT_FIELDS = Set.of(
+            "id", "nome", "email", "ativo", "percentualComissao");
 
     private final GestorDashboardService dashboardService;
     private final GestorBarbeiroService gestorBarbeiroService;
@@ -53,6 +61,7 @@ public class GestorDashboardController {
             @RequestParam(required = false) Long barbeiroId,
             @RequestParam(required = false) Long servicoId,
             @PageableDefault(size = 20) Pageable pageable) {
+        PageableSortValidator.validate(pageable, ALLOWED_HISTORICO_SORT_FIELDS);
         return ResponseEntity.ok(dashboardService.listarHistorico(dataInicio, dataFim, barbeiroId, servicoId, pageable));
     }
 
@@ -69,6 +78,7 @@ public class GestorDashboardController {
     public ResponseEntity<Page<BarbeiroResponseDTO>> listarBarbeirosGestor(
             @RequestParam(defaultValue = "false") boolean apenasAtivos,
             @PageableDefault(size = 20) Pageable pageable) {
+        PageableSortValidator.validate(pageable, ALLOWED_BARBEIRO_SORT_FIELDS);
         Page<BarbeiroModel> barbeiros = apenasAtivos
                 ? barbeiroService.listarAtivos(pageable)
                 : barbeiroService.listarTodos(pageable);

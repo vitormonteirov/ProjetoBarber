@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import dev.vitor.barbearia.ProjetoBarber.exceptions.PageableSortValidator;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseDTO;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
@@ -14,10 +15,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
+
 @RestController
 @RequestMapping("/api/barbeiro")
 @RequiredArgsConstructor
 public class BarbeiroAgendamentoController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "dataHora", "dataHoraFim", "status", "preco");
 
     private final AgendamentoService agendamentoService;
     private final AgendamentoMapper agendamentoMapper;
@@ -27,6 +32,7 @@ public class BarbeiroAgendamentoController {
     public ResponseEntity<Page<AgendamentoResponseDTO>> minhaAgenda(
             @AuthenticationPrincipal UserDetails userDetails,
             @PageableDefault(size = 20) Pageable pageable) {
+        PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
         return ResponseEntity.ok(agendamentoService.listarPorBarbeiroEmailDTO(userDetails.getUsername(), pageable));
     }
 
