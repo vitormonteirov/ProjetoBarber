@@ -71,7 +71,7 @@ ProjetoBarber/
    ```bash
    sudo ./scripts/setup-firewall.sh
    ```
-2. Copie `.env.example` para `.env` na raiz do projeto (`chmod 600 .env`) e preencha `APP_DOMAIN`, `DB_PASSWORD`, `JWT_SECRET`, `GESTOR_SENHA`, `INTERNAL_PROXY_SECRET` e `CORS_ALLOWED_ORIGINS` (HTTPS).
+2. Copie `.env.example` para `.env` na raiz do projeto (`chmod 600 .env`) e preencha `APP_DOMAIN`, `DB_PASSWORD`, `JWT_SECRET`, `GESTOR_SENHA`, `INTERNAL_PROXY_SECRET` e `CORS_ALLOWED_ORIGINS` (HTTPS). Opcional, mas recomendado: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` e `MAIL_FROM` para o "Esqueci minha senha" enviar e-mail (sem SMTP, o Gestor gera o link de redefinição na aba **Acessos** e envia por WhatsApp).
 3. Suba toda a stack (Caddy TLS Proxy + PostgreSQL 16 + Backend Java 21 + Web Next.js 15 Standalone):
    ```bash
    docker compose up -d --build

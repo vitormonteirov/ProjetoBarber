@@ -15,6 +15,7 @@ import { LogOut, Server, ShieldCheck, Trash2, User } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, radius, spacing, typography } from '@shared/theme/tokens';
 import { getApiBaseUrl, setCustomApiBaseUrl } from '@/lib/api/config';
+import { authApi } from '@/lib/api/endpoints';
 import { getRoleLabel, useAuth } from '@/features/auth/auth-context';
 import { AppButton } from '@/components/ui/AppButton';
 
@@ -43,6 +44,7 @@ export default function ContaScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [enviandoRecuperacao, setEnviandoRecuperacao] = useState(false);
 
   const [showExcluirConta, setShowExcluirConta] = useState(false);
   const [senhaExclusao, setSenhaExclusao] = useState('');
@@ -54,6 +56,27 @@ export default function ContaScreen() {
   useEffect(() => {
     setApiUrlInput(getApiBaseUrl());
   }, [showServerConfig]);
+
+  async function handleEsqueciSenha() {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      Alert.alert('Esqueci minha senha', 'Digite o e-mail da sua conta no campo acima e toque novamente.');
+      return;
+    }
+    setEnviandoRecuperacao(true);
+    try {
+      await authApi.esqueciSenha(trimmedEmail);
+      Alert.alert(
+        'Verifique seu e-mail',
+        `Se existir uma conta com ${trimmedEmail}, enviamos um link para criar uma nova senha (válido por 30 minutos). ` +
+          'Não chegou? Confira o spam ou peça ajuda na barbearia.',
+      );
+    } catch (err) {
+      Alert.alert('Não foi possível enviar', err instanceof Error ? err.message : 'Tente novamente em instantes.');
+    } finally {
+      setEnviandoRecuperacao(false);
+    }
+  }
 
   async function handleAuth() {
     const trimmedEmail = email.trim();
@@ -294,6 +317,20 @@ export default function ContaScreen() {
               style={styles.input}
             />
 
+            {mode === 'login' && (
+              <Pressable
+                onPress={() => void handleEsqueciSenha()}
+                disabled={enviandoRecuperacao}
+                accessibilityRole="button"
+                accessibilityLabel="Esqueci minha senha"
+                style={styles.forgotLink}
+              >
+                <Text style={styles.serverLink}>
+                  {enviandoRecuperacao ? 'Enviando...' : 'Esqueci minha senha'}
+                </Text>
+              </Pressable>
+            )}
+
             <AppButton
               title={mode === 'login' ? 'Entrar' : 'Criar conta e continuar'}
               loading={submitting}
@@ -461,6 +498,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
   },
   dangerTitle: { color: colors.danger, fontSize: typography.sizes.sm, fontWeight: '700' },
+  forgotLink: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', marginTop: -spacing.xs },
   privacyLink: {
     minHeight: layout.minTouchTarget,
     alignItems: 'center',

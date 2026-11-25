@@ -21,6 +21,8 @@ Execute esta lista **antes de cada deploy em produção** na VPS. Nenhum item cr
 - [ ] `SPRING_PROFILES_ACTIVE=prod` e `SWAGGER_ENABLED=false`.
 - [ ] `JWT_SECRET` gerado aleatoriamente (>= 32 bytes, único por ambiente).
 - [ ] `INTERNAL_PROXY_SECRET` gerado aleatoriamente (>= 32 bytes), idêntico no `web` e `backend`.
+- [ ] SMTP configurado (`SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`) e testado com um "Esqueci minha senha" real; domínio do remetente com SPF/DKIM no provedor de e-mail.
+- [ ] Expediente semanal de cada barbeiro e feriados do ano cadastrados (Gestor → aba **Horários e Feriados**).
 - [ ] `DB_PASSWORD` e `GESTOR_SENHA` fortes, únicos e nunca reutilizados de dev.
 - [ ] `CORS_ALLOWED_ORIGINS` contendo **apenas** origens `https://` exatas de produção (sem `*`, sem `localhost`).
 - [ ] `APP_DOMAIN` configurado com DNS apontando para o IP público da VPS (para emissão automática de certificado TLS pelo Caddy).

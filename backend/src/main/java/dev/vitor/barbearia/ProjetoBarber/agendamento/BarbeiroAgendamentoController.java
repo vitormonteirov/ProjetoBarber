@@ -15,6 +15,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import org.springframework.format.annotation.DateTimeFormat;
+
+import java.time.LocalDate;
 import java.util.Set;
 
 @RestController
@@ -27,13 +30,22 @@ public class BarbeiroAgendamentoController {
     private final AgendamentoService agendamentoService;
     private final AgendamentoMapper agendamentoMapper;
 
+    /**
+     * Agenda do barbeiro logado, filtrada por período (datas inclusivas, ISO yyyy-MM-dd) e status
+     * opcional, em ordem cronológica. Sem {@code de}/{@code ate}, usa de 7 dias atrás até 60 dias à
+     * frente (máximo de 120 dias por consulta).
+     */
     @GetMapping("/minha-agenda")
     @PreAuthorize("hasRole('BARBEIRO')")
     public ResponseEntity<Page<AgendamentoResponseDTO>> minhaAgenda(
             @AuthenticationPrincipal UserDetails userDetails,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate,
+            @RequestParam(required = false) StatusAgendamento status,
             @PageableDefault(size = 20) Pageable pageable) {
         PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
-        return ResponseEntity.ok(agendamentoService.listarPorBarbeiroEmailDTO(userDetails.getUsername(), pageable));
+        return ResponseEntity.ok(agendamentoService.listarAgendaBarbeiroNoPeriodoDTO(
+                userDetails.getUsername(), de, ate, status, pageable));
     }
 
     @PatchMapping("/agendamentos/{id}/alterar-horario")

@@ -75,6 +75,83 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
     Page<AgendamentoModel> findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc(String email, Pageable pageable);
 
+    /**
+     * Agenda de um barbeiro em um período (filtro aplicado no banco, ANTES da paginação). Sem isso a
+     * página 0 trazia os agendamentos mais antigos de todo o histórico e a agenda do dia "sumia".
+     */
+    @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
+    @Query(value = """
+            SELECT a FROM AgendamentoModel a
+            WHERE LOWER(a.barbeiro.email) = :email
+              AND a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+            ORDER BY a.dataHora ASC
+            """,
+            countQuery = """
+            SELECT COUNT(a) FROM AgendamentoModel a
+            WHERE LOWER(a.barbeiro.email) = :email
+              AND a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+            """)
+    Page<AgendamentoModel> findAgendaBarbeiroNoPeriodo(
+            @Param("email") String email,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fimExclusivo") LocalDateTime fimExclusivo,
+            Pageable pageable);
+
+    @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
+    @Query(value = """
+            SELECT a FROM AgendamentoModel a
+            WHERE LOWER(a.barbeiro.email) = :email
+              AND a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+              AND a.status = :status
+            ORDER BY a.dataHora ASC
+            """,
+            countQuery = """
+            SELECT COUNT(a) FROM AgendamentoModel a
+            WHERE LOWER(a.barbeiro.email) = :email
+              AND a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+              AND a.status = :status
+            """)
+    Page<AgendamentoModel> findAgendaBarbeiroNoPeriodoEStatus(
+            @Param("email") String email,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fimExclusivo") LocalDateTime fimExclusivo,
+            @Param("status") StatusAgendamento status,
+            Pageable pageable);
+
+    /** Agenda geral (Gestor) em um período, com filtro de status opcional (métodos separados). */
+    @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
+    @Query(value = """
+            SELECT a FROM AgendamentoModel a
+            WHERE a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+            ORDER BY a.dataHora ASC
+            """,
+            countQuery = """
+            SELECT COUNT(a) FROM AgendamentoModel a
+            WHERE a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+            """)
+    Page<AgendamentoModel> findNoPeriodo(
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fimExclusivo") LocalDateTime fimExclusivo,
+            Pageable pageable);
+
+    @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
+    @Query(value = """
+            SELECT a FROM AgendamentoModel a
+            WHERE a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+              AND a.status = :status
+            ORDER BY a.dataHora ASC
+            """,
+            countQuery = """
+            SELECT COUNT(a) FROM AgendamentoModel a
+            WHERE a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+              AND a.status = :status
+            """)
+    Page<AgendamentoModel> findNoPeriodoEStatus(
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fimExclusivo") LocalDateTime fimExclusivo,
+            @Param("status") StatusAgendamento status,
+            Pageable pageable);
+
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
     Page<AgendamentoModel> findByClienteEmailIgnoreCaseOrderByDataHoraDesc(String email, Pageable pageable);
 

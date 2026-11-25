@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import {
   BarChart3,
   CalendarCheck,
+  CalendarClock,
+  KeyRound,
   CalendarPlus,
   Scissors,
   Users,
@@ -15,8 +17,10 @@ import { FinanceiroTab } from '@/features/gestor/FinanceiroTab';
 import { BalcaoTab } from '@/features/gestor/BalcaoTab';
 import { EquipeTab } from '@/features/gestor/EquipeTab';
 import { ServicosTab } from '@/features/gestor/ServicosTab';
+import { HorariosTab } from '@/features/gestor/HorariosTab';
+import { AcessosTab } from '@/features/gestor/AcessosTab';
 
-type GestorTabId = 'financeiro' | 'agenda' | 'balcao' | 'equipe' | 'servicos';
+type GestorTabId = 'financeiro' | 'agenda' | 'balcao' | 'equipe' | 'horarios' | 'servicos' | 'acessos';
 
 const TABS: Array<{
   id: GestorTabId;
@@ -27,7 +31,9 @@ const TABS: Array<{
   { id: 'agenda', label: 'Agenda Geral', icon: CalendarCheck },
   { id: 'balcao', label: 'Balcão', icon: CalendarPlus },
   { id: 'equipe', label: 'Equipe', icon: Users },
+  { id: 'horarios', label: 'Horários e Feriados', icon: CalendarClock },
   { id: 'servicos', label: 'Serviços', icon: Scissors },
+  { id: 'acessos', label: 'Acessos', icon: KeyRound },
 ];
 
 export default function GestorPainelPage() {
@@ -83,7 +89,9 @@ export default function GestorPainelPage() {
           <BalcaoTab onBooked={() => setActiveTab('agenda')} />
         )}
         {activeTab === 'equipe' && <EquipeTab />}
+        {activeTab === 'horarios' && <HorariosTab />}
         {activeTab === 'servicos' && <ServicosTab />}
+        {activeTab === 'acessos' && <AcessosTab />}
       </div>
     </RoleGuard>
   );

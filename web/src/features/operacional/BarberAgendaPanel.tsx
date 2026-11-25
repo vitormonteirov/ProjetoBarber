@@ -77,8 +77,8 @@ export function BarberAgendaPanel({
     queryKey: ['operacional', 'agenda', mode],
     queryFn: () =>
       mode === 'gestor'
-        ? gestorApi.listarAgendamentos('AGENDADO', 0, 50)
-        : barbeiroApi.minhaAgenda(0, 50),
+        ? gestorApi.listarAgendamentos('AGENDADO', 0, 100)
+        : barbeiroApi.minhaAgenda(0, 100),
   });
 
   const bloqueiosQuery = useQuery({

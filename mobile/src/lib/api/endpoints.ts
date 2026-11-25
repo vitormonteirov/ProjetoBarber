@@ -15,6 +15,7 @@ import type {
   RegistroDTO,
   ServicoResponseDTO,
 } from '@shared/types/api';
+import { buildAgendaOperacionalQuery } from '@shared/utils/formatters';
 import { apiRequest } from './client';
 
 export const authApi = {
@@ -34,6 +35,13 @@ export const authApi = {
     apiRequest<void>('/auth/logout', {
       method: 'POST',
       timeoutMs: 4000,
+    }),
+
+  /** Sempre responde 202 (não revela se a conta existe); o link chega por e-mail e abre no site. */
+  esqueciSenha: (email: string) =>
+    apiRequest<void>('/auth/esqueci-senha', {
+      method: 'POST',
+      body: { email },
     }),
 
   excluirConta: (senha: string) =>
@@ -105,16 +113,17 @@ export const agendamentoApi = {
 };
 
 export const barbeiroApi = {
-  minhaAgenda: async (page = 0, size = 50): Promise<AgendamentoResponseDTO[]> => {
+  // Filtro de período/status aplicado no backend antes da paginação (ver buildAgendaOperacionalQuery)
+  minhaAgenda: async (page = 0, size = 100): Promise<AgendamentoResponseDTO[]> => {
     const res = await apiRequest<PageResponse<AgendamentoResponseDTO>>(
-      `/barbeiro/minha-agenda?page=${page}&size=${size}`,
+      `/barbeiro/minha-agenda?${buildAgendaOperacionalQuery(page, size)}`,
     );
     return res.content ?? [];
   },
 
-  listarAgendaGestor: async (status = 'AGENDADO', page = 0, size = 50): Promise<AgendamentoResponseDTO[]> => {
+  listarAgendaGestor: async (status = 'AGENDADO', page = 0, size = 100): Promise<AgendamentoResponseDTO[]> => {
     const res = await apiRequest<PageResponse<AgendamentoResponseDTO>>(
-      `/agendamentos?status=${encodeURIComponent(status)}&page=${page}&size=${size}`,
+      `/agendamentos?${buildAgendaOperacionalQuery(page, size, status || null)}`,
     );
     return res.content ?? [];
   },
