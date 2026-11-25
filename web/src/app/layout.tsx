@@ -4,6 +4,7 @@ import { Providers } from './providers';
 import Link from 'next/link';
 import { Navbar } from '@/components/ui/Navbar';
 import { LEGAL } from '@/lib/legal';
+import { enderecoCompleto, telefoneFormatado, whatsappUrl } from '@shared/config/barbearia';
 import './globals.css';
 
 const jakarta = Plus_Jakarta_Sans({
@@ -16,7 +17,7 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: "Tenório's Barbearia | Agendamento e Gestão",
   description:
-    'Agende seu corte ou barba em poucos cliques e acompanhe a operação da barbearia.',
+    'Barbearia no Janga, Paulista - PE. Agende seu corte ou barba online em poucos cliques. Seg a sex 09h às 19h, sáb 09h às 18h.',
 };
 
 export default function RootLayout({
@@ -32,6 +33,13 @@ export default function RootLayout({
           <main className="flex-1">{children}</main>
           <footer className="border-t border-slate-800 bg-[#080A0F] py-6 text-center text-xs text-slate-400">
             <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-2 px-4">
+              <span className="text-slate-300">
+                {enderecoCompleto()}
+                {' · '}
+                <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="hover:text-sky-400">
+                  WhatsApp {telefoneFormatado()}
+                </a>
+              </span>
               <span>© {new Date().getFullYear()} Tenório&apos;s Barbearia. Todos os direitos reservados.</span>
               <span>
                 <Link href="/privacidade" className="font-semibold text-slate-300 hover:text-sky-400">

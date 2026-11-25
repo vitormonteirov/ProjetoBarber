@@ -1,6 +1,8 @@
 import React from 'react';
 import {
+  Alert,
   Image,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,7 +12,24 @@ import {
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ArrowRight, Clock, Scissors, Sparkles } from 'lucide-react-native';
+import {
+  ArrowRight,
+  Clock,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Scissors,
+  Sparkles,
+} from 'lucide-react-native';
+import {
+  BARBEARIA,
+  enderecoLinha1,
+  enderecoLinha2,
+  mapaUrl,
+  telefoneFormatado,
+  telefoneUrl,
+  whatsappUrl,
+} from '@shared/config/barbearia';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing, typography } from '@shared/theme/tokens';
 import { formatCurrencyBRL } from '@shared/utils/formatters';
@@ -256,12 +275,111 @@ export default function HomeScreen() {
             })}
           </View>
         )}
+
+        {/* Localização, horário e contato */}
+        <View style={[styles.sectionHeader, { marginTop: spacing.xl }]}>
+          <Text style={styles.eyebrow}>Visite-nos</Text>
+          <Text style={styles.sectionTitle}>Onde Estamos</Text>
+        </View>
+
+        <View style={styles.list}>
+          <View style={styles.card}>
+            <View style={styles.infoHeader}>
+              <MapPin size={18} color={colors.accent} />
+              <Text style={styles.cardTitle}>Endereço</Text>
+            </View>
+            <Text style={styles.infoText}>{enderecoLinha1()}</Text>
+            <Text style={styles.infoText}>{enderecoLinha2()}</Text>
+            <AppButton
+              title="Ver no mapa"
+              variant="secondary"
+              icon={<ArrowRight size={16} color={colors.textMain} />}
+              onPress={() => abrirLink(mapaUrl())}
+              style={{ marginTop: spacing.md }}
+            />
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.infoHeader}>
+              <Clock size={18} color={colors.accent} />
+              <Text style={styles.cardTitle}>Horário de Funcionamento</Text>
+            </View>
+            {BARBEARIA.horarios.map((h) => (
+              <View key={h.dias} style={styles.horarioRow}>
+                <Text style={styles.infoText}>{h.dias}</Text>
+                <Text
+                  style={[
+                    styles.horarioValor,
+                    h.horario === 'Fechado' && { color: colors.textSubtle },
+                  ]}
+                >
+                  {h.horario}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.infoHeader}>
+              <Phone size={18} color={colors.accent} />
+              <Text style={styles.cardTitle}>Contato</Text>
+            </View>
+            <Pressable
+              onPress={() => abrirLink(telefoneUrl())}
+              accessibilityRole="link"
+              accessibilityLabel={`Ligar para ${telefoneFormatado()}`}
+              style={styles.telefoneLink}
+            >
+              <Text style={styles.horarioValor}>{telefoneFormatado()}</Text>
+            </Pressable>
+            <AppButton
+              title="Chamar no WhatsApp"
+              icon={<MessageCircle size={16} color="#FFFFFF" />}
+              onPress={() => abrirLink(whatsappUrl("Olá! Vim pelo app da Tenório's Barbearia."))}
+              style={{ marginTop: spacing.md }}
+            />
+          </View>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function abrirLink(url: string) {
+  void Linking.openURL(url).catch(() => {
+    Alert.alert('Não foi possível abrir', 'Tente novamente ou entre em contato pelo telefone.');
+  });
+}
+
 const styles = StyleSheet.create({
+  infoHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  infoText: {
+    color: colors.textMuted,
+    fontSize: typography.sizes.sm,
+    lineHeight: 20,
+  },
+  horarioRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSubtle,
+  },
+  horarioValor: {
+    color: colors.textMain,
+    fontSize: typography.sizes.sm,
+    fontWeight: '700',
+  },
+  telefoneLink: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: colors.bgBase,
