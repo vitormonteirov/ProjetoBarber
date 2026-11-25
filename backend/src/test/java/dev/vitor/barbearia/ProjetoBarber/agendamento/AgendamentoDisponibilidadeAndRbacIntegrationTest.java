@@ -170,6 +170,9 @@ class AgendamentoDisponibilidadeAndRbacIntegrationTest {
     @DisplayName("POST /api/agendamentos deve exigir login para usuário comum e permitir agendamento sem conta apenas para BARBEIRO ou GESTOR")
     void postAgendamentosDeveRestringirAgendamentoSemLoginABarbeiroEGestor() throws Exception {
         LocalDate data = LocalDate.now().plusDays(2);
+        if (data.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) {
+            data = data.plusDays(1); // a barbearia não abre aos domingos
+        }
 
         String payloadAvulso = """
                 {

@@ -4,8 +4,17 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Clock, Scissors, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, MessageCircle, Phone, Scissors, Sparkles } from 'lucide-react';
 import { formatCurrencyBRL } from '@shared/utils/formatters';
+import {
+  BARBEARIA,
+  enderecoLinha1,
+  enderecoLinha2,
+  mapaUrl,
+  telefoneFormatado,
+  telefoneUrl,
+  whatsappUrl,
+} from '@shared/config/barbearia';
 import { catalogoApi } from '@/lib/api/endpoints';
 import { EmptyState, ErrorState, LoadingCards } from '@/components/ui/StateFeedback';
 
@@ -217,6 +226,89 @@ export default function HomePage() {
               })}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* LOCALIZAÇÃO, HORÁRIO E CONTATO */}
+      <section id="contato" className="border-t border-slate-800 px-4 py-12 sm:px-6">
+        <div className="mx-auto max-w-[1200px]">
+          <div className="mb-7">
+            <p className="text-xs font-bold uppercase tracking-widest text-sky-400">
+              Visite-nos
+            </p>
+            <h2 className="mt-1 text-2xl font-extrabold text-slate-50 sm:text-3xl">
+              Onde Estamos
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <article className="flex flex-col rounded-[14px] border border-slate-800 bg-[#0E131F] p-5">
+              <div className="mb-3 flex items-center gap-2 text-sky-400">
+                <MapPin className="h-5 w-5" aria-hidden="true" />
+                <h3 className="text-lg font-bold text-slate-100">Endereço</h3>
+              </div>
+              <address className="flex-1 text-sm not-italic leading-relaxed text-slate-300">
+                {enderecoLinha1()}
+                <br />
+                {enderecoLinha2()}
+              </address>
+              <a
+                href={mapaUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border border-slate-700 bg-[#141C2E] px-4 text-sm font-semibold text-slate-100 hover:border-sky-400"
+              >
+                <span>Ver no mapa</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </article>
+
+            <article className="rounded-[14px] border border-slate-800 bg-[#0E131F] p-5">
+              <div className="mb-3 flex items-center gap-2 text-sky-400">
+                <Clock className="h-5 w-5" aria-hidden="true" />
+                <h3 className="text-lg font-bold text-slate-100">Horário de Funcionamento</h3>
+              </div>
+              <dl className="divide-y divide-slate-800 text-sm">
+                {BARBEARIA.horarios.map((h) => (
+                  <div key={h.dias} className="flex items-center justify-between gap-4 py-2.5">
+                    <dt className="text-slate-300">{h.dias}</dt>
+                    <dd
+                      className={
+                        h.horario === 'Fechado'
+                          ? 'font-semibold text-slate-400'
+                          : 'font-semibold text-slate-100'
+                      }
+                    >
+                      {h.horario}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </article>
+
+            <article className="flex flex-col rounded-[14px] border border-slate-800 bg-[#0E131F] p-5">
+              <div className="mb-3 flex items-center gap-2 text-sky-400">
+                <Phone className="h-5 w-5" aria-hidden="true" />
+                <h3 className="text-lg font-bold text-slate-100">Contato</h3>
+              </div>
+              <p className="flex-1 text-sm text-slate-300">
+                Dúvidas ou atendimento pelo WhatsApp:
+                <br />
+                <a href={telefoneUrl()} className="font-semibold text-slate-100 hover:text-sky-400">
+                  {telefoneFormatado()}
+                </a>
+              </p>
+              <a
+                href={whatsappUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                <span>Chamar no WhatsApp</span>
+              </a>
+            </article>
+          </div>
         </div>
       </section>
     </div>
