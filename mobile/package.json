@@ -29,7 +29,10 @@
     "typecheck": "tsc --noEmit"
   },
   "overrides": {
-    "react-dom": "$react"
+    "react-dom": "$react",
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.1"
+    }
   },
   "private": true
 }

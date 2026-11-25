@@ -79,7 +79,7 @@ backups/
 *.gpg
 !backend/src/main/resources/db/migration/*.sql
 
-# Markdown (com exceção de README, SECURITY, GEMINI e documentação versionada)
+# Markdown (com exceção de README, SECURITY, AGENTS, CLAUDE, GEMINI e documentação versionada)
 *.md
 *.MD
 !README.md
@@ -87,8 +87,12 @@ backups/
 !README.MD
 !**/README.MD
 !SECURITY.md
+!AGENTS.md
+!CLAUDE.md
 !GEMINI.md
 !mobile/AGENTS.md
 !docs/**/*.md
 
 
+# Configuração local de MCP da IDE (IntelliJ)
+.mcp.json
