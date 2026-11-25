@@ -84,8 +84,8 @@ export default function AgendaOperacionalScreen() {
     queryKey: ['operacional', 'agenda', user?.role],
     queryFn: () =>
       isGestor
-        ? barbeiroApi.listarAgendaGestor('AGENDADO', 0, 50)
-        : barbeiroApi.minhaAgenda(0, 50),
+        ? barbeiroApi.listarAgendaGestor('AGENDADO', 0, 100)
+        : barbeiroApi.minhaAgenda(0, 100),
     enabled: Boolean(user && (user.role === 'ROLE_BARBEIRO' || user.role === 'ROLE_GESTOR')),
   });
 

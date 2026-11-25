@@ -34,8 +34,14 @@ public class AgendamentoController {
     @PreAuthorize("hasRole('GESTOR')")
     public ResponseEntity<Page<AgendamentoResponseDTO>> listar(
             @RequestParam(required = false) StatusAgendamento status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate,
             @PageableDefault(size = 10) Pageable pageable) {
         PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
+        if (de != null || ate != null) {
+            // Filtro por período aplicado no banco antes da paginação (datas inclusivas)
+            return ResponseEntity.ok(agendamentoService.listarNoPeriodoDTO(de, ate, status, pageable));
+        }
         Page<AgendamentoResponseDTO> agendamentos = status != null
                 ? agendamentoService.listarPorStatusDTO(status, pageable)
                 : agendamentoService.listarTodosDTO(pageable);

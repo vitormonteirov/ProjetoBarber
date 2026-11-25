@@ -229,6 +229,16 @@ export default function LoginPage() {
                 className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
               />
             </div>
+            {mode === 'login' && (
+              <div className="mt-2 text-right">
+                <Link
+                  href="/esqueci-senha"
+                  className="text-sm font-semibold text-sky-400 hover:underline"
+                >
+                  Esqueci minha senha
+                </Link>
+              </div>
+            )}
           </div>
 
           {mode === 'register' && (

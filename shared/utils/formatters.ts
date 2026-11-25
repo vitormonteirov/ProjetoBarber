@@ -59,6 +59,22 @@ export function getIsoLocalDaysAhead(days: number): string {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * Parâmetros da agenda operacional (barbeiro/gestor): pendentes (AGENDADO) de 7 dias atrás até
+ * 60 dias à frente. O filtro roda no backend ANTES da paginação; sem ele, a página trazia os
+ * agendamentos mais antigos do histórico e a agenda do dia aparecia vazia.
+ */
+export function buildAgendaOperacionalQuery(page: number, size: number, status: string | null = 'AGENDADO'): string {
+  const params = new URLSearchParams({
+    de: getIsoLocalDaysAhead(-7),
+    ate: getIsoLocalDaysAhead(60),
+    page: String(page),
+    size: String(Math.min(100, size)),
+  });
+  if (status) params.set('status', status);
+  return params.toString();
+}
+
 export function getTomorrowIsoLocal(): string {
   const d = new Date();
   d.setDate(d.getDate() + 1);

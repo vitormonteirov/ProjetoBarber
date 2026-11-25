@@ -13,7 +13,7 @@ services:
       web:
         condition: service_healthy
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no arquivo .env (ex.: tenoriosbarber.com.br)}
+      APP_DOMAIN: "${APP_DOMAIN:?Defina APP_DOMAIN no arquivo .env (ex.: tenoriosbarber.com.br)}"
       ACME_EMAIL: ${ACME_EMAIL:-admin@tenoriosbarber.com.br}
       TZ: America/Sao_Paulo
     ports:
@@ -103,6 +103,15 @@ services:
       INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:?Defina INTERNAL_PROXY_SECRET (>= 32 bytes) no arquivo .env}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Defina CORS_ALLOWED_ORIGINS (HTTPS) no arquivo .env}
       MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-65536}
+      # Recuperação de senha: links enviados apontam para o domínio público
+      APP_BASE_URL: https://${APP_DOMAIN:?Defina APP_DOMAIN no arquivo .env}
+      # E-mail transacional (opcional). Sem SMTP_HOST, o "Esqueci minha senha" não envia e-mail;
+      # o Gestor ainda pode gerar o link de redefinição pelo painel e enviar por WhatsApp.
+      SPRING_MAIL_HOST: ${SMTP_HOST:-}
+      SPRING_MAIL_PORT: ${SMTP_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SMTP_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-nao-responda@tenoriosbarber.com.br}
     expose:
       - "8080"
     networks:

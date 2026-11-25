@@ -1,0 +1,5 @@
+# Falsos positivos revisados manualmente (regra generic-api-key).
+# Senhas fictícias usadas apenas no teste de integração da redefinição de senha.
+ae671648ff0a535a687f98b484d58dd49f6e4f66:backend/src/test/java/dev/vitor/barbearia/ProjetoBarber/senha/RedefinicaoSenhaIntegrationTest.java:generic-api-key:87
+ae671648ff0a535a687f98b484d58dd49f6e4f66:backend/src/test/java/dev/vitor/barbearia/ProjetoBarber/senha/RedefinicaoSenhaIntegrationTest.java:generic-api-key:102
+ae671648ff0a535a687f98b484d58dd49f6e4f66:backend/src/test/java/dev/vitor/barbearia/ProjetoBarber/senha/RedefinicaoSenhaIntegrationTest.java:generic-api-key:112

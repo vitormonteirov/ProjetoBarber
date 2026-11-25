@@ -113,6 +113,8 @@ public class SecurityConfigurations {
 
                     // Autenticação e Registro Públicos
                     req.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/registrar").permitAll();
+                    // Recuperação de senha (link de uso único); sob /api/auth/** herda o rate limiting de autenticação
+                    req.requestMatchers(HttpMethod.POST, "/api/auth/esqueci-senha", "/api/auth/redefinir-senha").permitAll();
 
                     // Rotas Públicas somente leitura (GET) para consulta de catálogo e disponibilidade
                     req.requestMatchers(HttpMethod.GET, "/api/servicos/**").permitAll();

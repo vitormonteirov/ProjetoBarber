@@ -2,6 +2,9 @@ package dev.vitor.barbearia.ProjetoBarber.auth;
 
 import dev.vitor.barbearia.ProjetoBarber.cliente.ExclusaoContaService;
 import dev.vitor.barbearia.ProjetoBarber.security.TokenService;
+import dev.vitor.barbearia.ProjetoBarber.senha.EsqueciSenhaDTO;
+import dev.vitor.barbearia.ProjetoBarber.senha.RedefinicaoSenhaService;
+import dev.vitor.barbearia.ProjetoBarber.senha.RedefinirSenhaDTO;
 import org.springframework.web.bind.annotation.RequestAttribute;
 
 import java.time.Instant;
@@ -26,6 +29,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final ExclusaoContaService exclusaoContaService;
+    private final RedefinicaoSenhaService redefinicaoSenhaService;
 
     @PostMapping("/registrar")
     public ResponseEntity<LoginResponseDTO> registrar(@RequestBody @Valid RegistroDTO dto) {
@@ -37,6 +41,23 @@ public class AuthController {
     public ResponseEntity<LoginResponseDTO> login(@RequestBody @Valid LoginDTO dto) {
         LoginResponseDTO response = authService.login(dto);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Pede um link de redefinição de senha por e-mail. Responde sempre 202, exista ou não a conta
+     * (não revela quais e-mails estão cadastrados). Sob /api/auth/**, herda o rate limiting de autenticação.
+     */
+    @PostMapping("/esqueci-senha")
+    public ResponseEntity<Void> esqueciSenha(@RequestBody @Valid EsqueciSenhaDTO dto) {
+        redefinicaoSenhaService.solicitarPorEmail(dto.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    /** Define a nova senha a partir do link recebido. Encerra todas as sessões abertas da conta. */
+    @PostMapping("/redefinir-senha")
+    public ResponseEntity<Void> redefinirSenha(@RequestBody @Valid RedefinirSenhaDTO dto) {
+        redefinicaoSenhaService.redefinir(dto.token(), dto.novaSenha());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/refresh")

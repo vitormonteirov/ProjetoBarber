@@ -12,6 +12,8 @@ import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
+import dev.vitor.barbearia.ProjetoBarber.expediente.ExpedienteService;
+import dev.vitor.barbearia.ProjetoBarber.expediente.JornadaDia;
 import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadeClienteDTO;
 import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadePolicy;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
@@ -56,6 +58,10 @@ public class AgendamentoService {
     private static final int MAX_IDS_BRUTOS_REQUISICAO = 50;
     private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
     private static final int GRADE_HORARIOS_MINUTOS = 30;
+    /** Janela padrão da agenda quando o período não é informado. */
+    static final int AGENDA_DIAS_PASSADOS_PADRAO = 7;
+    static final int AGENDA_DIAS_FUTUROS_PADRAO = 60;
+    public static final int MAX_DIAS_PERIODO_AGENDA = 120;
 
     /**
      * Limites antiabuso aplicados somente ao autoagendamento do cliente (não ao balcão do Barbeiro/Gestor),
@@ -77,6 +83,7 @@ public class AgendamentoService {
     private final AgendamentoMapper agendamentoMapper;
     private final FidelidadePolicy fidelidadePolicy;
     private final Clock clock;
+    private final ExpedienteService expedienteService;
 
     private LocalDateTime agoraBrasilia() {
         return LocalDateTime.now(clock != null ? clock : Clock.system(ProjetoBarberApplication.ZONE_BRASILIA));
@@ -150,6 +157,52 @@ public class AgendamentoService {
         }
         return enriquecerPaginaComIndicadores(
                 agendamentoRepository.findByClienteEmailIgnoreCaseOrderByDataHoraDesc(emailNormalizado, pageable));
+    }
+
+    /**
+     * Agenda do barbeiro em um período (datas inclusivas). O filtro de período/status é aplicado no
+     * banco ANTES da paginação; sem período informado usa a janela padrão (7 dias atrás até 60 dias
+     * à frente), que inclui atendimentos recentes ainda não fechados.
+     */
+    @Transactional(readOnly = true)
+    public Page<AgendamentoResponseDTO> listarAgendaBarbeiroNoPeriodoDTO(
+            String email, LocalDate de, LocalDate ate, StatusAgendamento status, Pageable pageable) {
+        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(email);
+        if (emailNormalizado == null) {
+            return Page.empty(pageable);
+        }
+        PeriodoAgenda periodo = resolverPeriodoAgenda(de, ate);
+        Page<AgendamentoModel> page = status != null
+                ? agendamentoRepository.findAgendaBarbeiroNoPeriodoEStatus(emailNormalizado, periodo.inicio(), periodo.fimExclusivo(), status, pageable)
+                : agendamentoRepository.findAgendaBarbeiroNoPeriodo(emailNormalizado, periodo.inicio(), periodo.fimExclusivo(), pageable);
+        return enriquecerPaginaComIndicadores(page);
+    }
+
+    /** Agenda geral (Gestor) em um período (datas inclusivas), com status opcional. */
+    @Transactional(readOnly = true)
+    public Page<AgendamentoResponseDTO> listarNoPeriodoDTO(
+            LocalDate de, LocalDate ate, StatusAgendamento status, Pageable pageable) {
+        PeriodoAgenda periodo = resolverPeriodoAgenda(de, ate);
+        Page<AgendamentoModel> page = status != null
+                ? agendamentoRepository.findNoPeriodoEStatus(periodo.inicio(), periodo.fimExclusivo(), status, pageable)
+                : agendamentoRepository.findNoPeriodo(periodo.inicio(), periodo.fimExclusivo(), pageable);
+        return enriquecerPaginaComIndicadores(page);
+    }
+
+    private record PeriodoAgenda(LocalDateTime inicio, LocalDateTime fimExclusivo) {}
+
+    private PeriodoAgenda resolverPeriodoAgenda(LocalDate de, LocalDate ate) {
+        LocalDate hoje = agoraBrasilia().toLocalDate();
+        LocalDate inicio = de != null ? de : hoje.minusDays(AGENDA_DIAS_PASSADOS_PADRAO);
+        LocalDate fim = ate != null ? ate : hoje.plusDays(AGENDA_DIAS_FUTUROS_PADRAO);
+        if (fim.isBefore(inicio)) {
+            throw new BusinessRuleException("A data final do período deve ser igual ou posterior à data inicial.");
+        }
+        if (java.time.temporal.ChronoUnit.DAYS.between(inicio, fim) > MAX_DIAS_PERIODO_AGENDA) {
+            throw new BusinessRuleException(
+                    "O período consultado pode ter no máximo " + MAX_DIAS_PERIODO_AGENDA + " dias.");
+        }
+        return new PeriodoAgenda(inicio.atStartOfDay(), fim.plusDays(1).atStartOfDay());
     }
 
     private Page<AgendamentoResponseDTO> enriquecerPaginaComIndicadores(Page<AgendamentoModel> page) {
@@ -731,15 +784,16 @@ public class AgendamentoService {
             }
         }
 
-        LocalTime inicioExpediente = barbeiro.getHorarioInicioExpediente() != null
-                ? barbeiro.getHorarioInicioExpediente()
-                : BarbeiroModel.EXPEDIENTE_INICIO_PADRAO;
-        LocalTime fimExpediente = barbeiro.getHorarioFimExpediente() != null
-                ? barbeiro.getHorarioFimExpediente()
-                : BarbeiroModel.EXPEDIENTE_FIM_PADRAO;
+        // Feriado, folga semanal ou horário personalizado do dia têm prioridade sobre o padrão do cadastro
+        JornadaDia jornada = expedienteService.jornadaDo(barbeiro, data);
+        if (!jornada.aberto()) {
+            return new ArrayList<>();
+        }
+        LocalTime inicioExpediente = jornada.inicio();
+        LocalTime fimExpediente = jornada.fim();
 
-        LocalTime inicioPausa = barbeiro.getHorarioInicioPausa();
-        LocalTime fimPausa = barbeiro.getHorarioFimPausa();
+        LocalTime inicioPausa = jornada.pausaInicio();
+        LocalTime fimPausa = jornada.pausaFim();
 
         LocalDateTime inicioDia = data.atStartOfDay();
         LocalDateTime fimDiaExclusivo = data.plusDays(1).atStartOfDay();
@@ -811,12 +865,13 @@ public class AgendamentoService {
     }
 
     private void validarDentroDoExpedienteEPausa(BarbeiroModel barbeiro, LocalDateTime inicio, LocalDateTime fim) {
-        LocalTime inicioExpediente = (barbeiro != null && barbeiro.getHorarioInicioExpediente() != null)
-                ? barbeiro.getHorarioInicioExpediente()
-                : BarbeiroModel.EXPEDIENTE_INICIO_PADRAO;
-        LocalTime fimExpediente = (barbeiro != null && barbeiro.getHorarioFimExpediente() != null)
-                ? barbeiro.getHorarioFimExpediente()
-                : BarbeiroModel.EXPEDIENTE_FIM_PADRAO;
+        // Feriado > expediente semanal personalizado > horário padrão do cadastro
+        JornadaDia jornada = expedienteService.jornadaDo(barbeiro, inicio.toLocalDate());
+        if (!jornada.aberto()) {
+            throw new BusinessRuleException(jornada.motivoFechado());
+        }
+        LocalTime inicioExpediente = jornada.inicio();
+        LocalTime fimExpediente = jornada.fim();
 
         LocalTime inicioSlot = inicio.toLocalTime();
         LocalTime fimSlot = fim.toLocalTime();
@@ -828,9 +883,9 @@ public class AgendamentoService {
                     inicioSlot, fimSlot, inicioExpediente, fimExpediente));
         }
 
-        if (barbeiro != null && barbeiro.getHorarioInicioPausa() != null && barbeiro.getHorarioFimPausa() != null) {
-            LocalTime inicioPausa = barbeiro.getHorarioInicioPausa();
-            LocalTime fimPausa = barbeiro.getHorarioFimPausa();
+        if (jornada.temPausa()) {
+            LocalTime inicioPausa = jornada.pausaInicio();
+            LocalTime fimPausa = jornada.pausaFim();
             if (inicioSlot.isBefore(fimPausa) && fimSlot.isAfter(inicioPausa)) {
                 throw new BusinessRuleException(String.format(
                         "O horário solicitado (%s às %s) conflita com o intervalo de pausa/almoço do barbeiro (%s às %s).",

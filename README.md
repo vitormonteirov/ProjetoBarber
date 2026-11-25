@@ -71,12 +71,13 @@ ProjetoBarber/
    ```bash
    sudo ./scripts/setup-firewall.sh
    ```
-2. Copie `.env.example` para `.env` na raiz do projeto (`chmod 600 .env`) e preencha `APP_DOMAIN`, `DB_PASSWORD`, `JWT_SECRET`, `GESTOR_SENHA`, `INTERNAL_PROXY_SECRET` e `CORS_ALLOWED_ORIGINS` (HTTPS).
+2. Copie `.env.example` para `.env` na raiz do projeto (`chmod 600 .env`) e preencha `APP_DOMAIN`, `DB_PASSWORD`, `JWT_SECRET`, `GESTOR_SENHA`, `INTERNAL_PROXY_SECRET` e `CORS_ALLOWED_ORIGINS` (HTTPS). Opcional, mas recomendado: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` e `MAIL_FROM` para o "Esqueci minha senha" enviar e-mail (sem SMTP, o Gestor gera o link de redefinição na aba **Acessos** e envia por WhatsApp).
 3. Suba toda a stack (Caddy TLS Proxy + PostgreSQL 16 + Backend Java 21 + Web Next.js 15 Standalone):
    ```bash
    docker compose up -d --build
    ```
    *(Para desenvolvimento local sem domínio TLS, use o override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.)*
+   *(Com SMTP configurado, inclua o override que libera a saída do backend para o provedor de e-mail: `docker compose -f docker-compose.yml -f docker-compose.mail.yml up -d --build`.)*
 
 ### 5. Backup e Restauração do PostgreSQL (VPS)
 O script [`scripts/backup-postgres.sh`](scripts/backup-postgres.sh) gera dumps comprimidos e verificados (`gzip -t` + `sha256sum`) em `/var/backups/projetobarber` (fora do repositório), com retenção de **14 dias** e suporte opcional a criptografia `age` (`BACKUP_AGE_RECIPIENT`):

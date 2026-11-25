@@ -13,15 +13,22 @@ import type {
   ClienteResponseDTO,
   ConcluirAtendimentoDTO,
   CriarBarbeiroUserDTO,
+  ExpedienteDiaResponseDTO,
+  ExpedienteSemanalDTO,
+  FeriadoDTO,
+  FeriadoResponseDTO,
   FidelidadeClienteDTO,
+  LinkRedefinicaoResponseDTO,
   LoginDTO,
   LoginResponseDTO,
   PageResponse,
+  RedefinirSenhaDTO,
   RegistroDTO,
   RelatorioPeriodoDTO,
   ServicoDTO,
   ServicoResponseDTO,
 } from '@shared/types/api';
+import { buildAgendaOperacionalQuery } from '@shared/utils/formatters';
 import { apiRequest } from './client';
 
 export const authApi = {
@@ -46,6 +53,18 @@ export const authApi = {
     apiRequest<void>('/auth/logout', {
       method: 'POST',
       timeoutMs: 4000,
+    }),
+
+  esqueciSenha: (email: string) =>
+    apiRequest<void>('/auth/esqueci-senha', {
+      method: 'POST',
+      body: { email },
+    }),
+
+  redefinirSenha: (dto: RedefinirSenhaDTO) =>
+    apiRequest<void>('/auth/redefinir-senha', {
+      method: 'POST',
+      body: dto,
     }),
 
   excluirConta: (senha: string) =>
@@ -117,9 +136,9 @@ export const agendamentoApi = {
 };
 
 export const barbeiroApi = {
-  minhaAgenda: async (page = 0, size = 50): Promise<AgendamentoResponseDTO[]> => {
+  minhaAgenda: async (page = 0, size = 100): Promise<AgendamentoResponseDTO[]> => {
     const res = await apiRequest<PageResponse<AgendamentoResponseDTO>>(
-      `/barbeiro/minha-agenda?page=${page}&size=${size}`,
+      `/barbeiro/minha-agenda?${buildAgendaOperacionalQuery(page, size)}`,
     );
     return res.content ?? [];
   },
@@ -168,13 +187,40 @@ export const barbeiroApi = {
 };
 
 export const gestorApi = {
-  listarAgendamentos: async (status = 'AGENDADO', page = 0, size = 50): Promise<AgendamentoResponseDTO[]> => {
-    const query = status ? `status=${encodeURIComponent(status)}&` : '';
+  listarAgendamentos: async (status = 'AGENDADO', page = 0, size = 100): Promise<AgendamentoResponseDTO[]> => {
     const res = await apiRequest<PageResponse<AgendamentoResponseDTO>>(
-      `/agendamentos?${query}page=${page}&size=${size}`,
+      `/agendamentos?${buildAgendaOperacionalQuery(page, size, status || null)}`,
     );
     return res.content ?? [];
   },
+
+  obterExpedienteSemanal: (barbeiroId: number) =>
+    apiRequest<ExpedienteDiaResponseDTO[]>(`/gestor/barbeiros/${barbeiroId}/expediente-semanal`),
+
+  salvarExpedienteSemanal: (barbeiroId: number, dto: ExpedienteSemanalDTO) =>
+    apiRequest<ExpedienteDiaResponseDTO[]>(`/gestor/barbeiros/${barbeiroId}/expediente-semanal`, {
+      method: 'PUT',
+      body: dto,
+    }),
+
+  listarFeriados: () => apiRequest<FeriadoResponseDTO[]>('/gestor/feriados'),
+
+  criarFeriado: (dto: FeriadoDTO) =>
+    apiRequest<FeriadoResponseDTO>('/gestor/feriados', {
+      method: 'POST',
+      body: dto,
+    }),
+
+  removerFeriado: (id: number) =>
+    apiRequest<void>(`/gestor/feriados/${id}`, {
+      method: 'DELETE',
+    }),
+
+  gerarLinkRedefinicaoSenha: (email: string) =>
+    apiRequest<LinkRedefinicaoResponseDTO>('/gestor/usuarios/link-redefinicao-senha', {
+      method: 'POST',
+      body: { email },
+    }),
 
   obterRelatorio: (dataInicio?: string, dataFim?: string) => {
     const params = new URLSearchParams();

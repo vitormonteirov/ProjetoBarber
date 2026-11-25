@@ -316,3 +316,65 @@ export interface CalculoComissaoBarbeiroDTO {
     comissaoCalculada: number;
   }>;
 }
+
+// ---------------------------------------------------------------------------
+// Expediente semanal e feriados (Gestor)
+// ---------------------------------------------------------------------------
+
+/** 1 = segunda-feira ... 7 = domingo (ISO-8601). Horários no formato "HH:mm" ou "HH:mm:ss". */
+export interface ExpedienteDiaDTO {
+  diaSemana: number;
+  trabalha: boolean;
+  horarioInicio?: string | null;
+  horarioFim?: string | null;
+  pausaInicio?: string | null;
+  pausaFim?: string | null;
+}
+
+export interface ExpedienteSemanalDTO {
+  dias: ExpedienteDiaDTO[];
+}
+
+export interface ExpedienteDiaResponseDTO {
+  diaSemana: number;
+  nomeDia: string;
+  trabalha: boolean;
+  horarioInicio: string | null;
+  horarioFim: string | null;
+  pausaInicio: string | null;
+  pausaFim: string | null;
+  /** false quando o dia ainda usa o horário padrão do cadastro do barbeiro */
+  personalizado: boolean;
+}
+
+export interface FeriadoDTO {
+  data: string;
+  descricao: string;
+}
+
+export interface FeriadoResponseDTO {
+  id: number;
+  data: string;
+  descricao: string;
+  /** Preenchido só na criação: agendamentos já marcados no dia (precisam ser avisados/remarcados). */
+  agendamentosAtivosNoDia: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// Recuperação de senha
+// ---------------------------------------------------------------------------
+
+export interface EsqueciSenhaDTO {
+  email: string;
+}
+
+export interface RedefinirSenhaDTO {
+  token: string;
+  novaSenha: string;
+}
+
+export interface LinkRedefinicaoResponseDTO {
+  link: string;
+  nomeUsuario: string;
+  expiraEm: string;
+}

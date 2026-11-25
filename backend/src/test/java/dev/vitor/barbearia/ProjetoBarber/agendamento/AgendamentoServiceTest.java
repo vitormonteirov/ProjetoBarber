@@ -6,6 +6,8 @@ import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteModel;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
+import dev.vitor.barbearia.ProjetoBarber.expediente.ExpedienteService;
+import dev.vitor.barbearia.ProjetoBarber.expediente.JornadaDia;
 import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadePolicy;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
@@ -60,6 +62,9 @@ class AgendamentoServiceTest {
     @org.mockito.Spy
     private AgendamentoMapper agendamentoMapper = new AgendamentoMapper(fidelidadePolicy);
 
+    @Mock
+    private ExpedienteService expedienteService;
+
     @InjectMocks
     private AgendamentoService agendamentoService;
 
@@ -70,6 +75,12 @@ class AgendamentoServiceTest {
 
     @BeforeEach
     void setUp() {
+        // Sem feriado nem grade semanal: a jornada é o horário padrão do cadastro do barbeiro
+        lenient().when(expedienteService.jornadaDo(any(), any())).thenAnswer(inv -> {
+            BarbeiroModel b = inv.getArgument(0);
+            return JornadaDia.aberto(b.getHorarioInicioExpediente(), b.getHorarioFimExpediente(),
+                    b.getHorarioInicioPausa(), b.getHorarioFimPausa());
+        });
         cliente = ClienteModel.builder().id(1L).nome("João").ativo(true).build();
         barbeiro = BarbeiroModel.builder().id(1L).nome("Carlos").email("carlos@barber.com").ativo(true).build();
         servico = ServicoModel.builder().id(1L).nome("Corte Degrade").duracaoMinutos(40).preco(new BigDecimal("45.00")).ativo(true).build();

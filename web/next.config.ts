@@ -37,7 +37,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: '/(gestor|barbeiro|meus-agendamentos)(.*)',
+        source: '/(gestor|barbeiro|meus-agendamentos|redefinir-senha)(.*)',
         headers: [
           { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate, private' },
         ],
