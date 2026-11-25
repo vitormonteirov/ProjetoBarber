@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { Providers } from './providers';
+import Link from 'next/link';
 import { Navbar } from '@/components/ui/Navbar';
+import { LEGAL } from '@/lib/legal';
 import './globals.css';
 
 const jakarta = Plus_Jakarta_Sans({
@@ -29,8 +31,17 @@ export default function RootLayout({
           <Navbar />
           <main className="flex-1">{children}</main>
           <footer className="border-t border-slate-800 bg-[#080A0F] py-6 text-center text-xs text-slate-400">
-            <div className="mx-auto max-w-[1200px] px-4">
-              © {new Date().getFullYear()} Tenório&apos;s Barbearia. Todos os direitos reservados.
+            <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-2 px-4">
+              <span>© {new Date().getFullYear()} Tenório&apos;s Barbearia. Todos os direitos reservados.</span>
+              <span>
+                <Link href="/privacidade" className="font-semibold text-slate-300 hover:text-sky-400">
+                  Política de Privacidade
+                </Link>
+                {' · '}
+                <a href={`mailto:${LEGAL.emailPrivacidade}`} className="hover:text-sky-400">
+                  {LEGAL.emailPrivacidade}
+                </a>
+              </span>
             </div>
           </footer>
         </Providers>

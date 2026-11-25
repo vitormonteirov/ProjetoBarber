@@ -796,6 +796,13 @@ export function BookingWizard({
                       </div>
                     </div>
                   </div>
+                  <p className="mt-3 text-xs leading-relaxed text-slate-400">
+                    Seus dados são usados apenas para gerenciar sua conta e seus agendamentos. Veja a{' '}
+                    <Link href="/privacidade" target="_blank" className="font-semibold text-sky-400 hover:underline">
+                      Política de Privacidade
+                    </Link>
+                    .
+                  </p>
                 </div>
               )}
 

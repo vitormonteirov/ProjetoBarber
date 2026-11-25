@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +19,18 @@ import { getRoleLabel, useAuth } from '@/features/auth/auth-context';
 import { AppButton } from '@/components/ui/AppButton';
 
 type AuthMode = 'login' | 'register';
+
+/** URL pública da Política de Privacidade (página /privacidade do site). */
+const PRIVACY_POLICY_URL =
+  process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL?.trim() || 'https://tenoriosbarber.com.br/privacidade';
+
+async function abrirPoliticaPrivacidade() {
+  try {
+    await Linking.openURL(PRIVACY_POLICY_URL);
+  } catch {
+    Alert.alert('Política de Privacidade', `Acesse: ${PRIVACY_POLICY_URL}`);
+  }
+}
 
 export default function ContaScreen() {
   const router = useRouter();
@@ -285,6 +298,15 @@ export default function ContaScreen() {
           </View>
         )}
 
+        {/* Política de Privacidade acessível sem login (LGPD art. 9º; exigência App Store/Google Play) */}
+        <Pressable
+          onPress={() => void abrirPoliticaPrivacidade()}
+          accessibilityRole="link"
+          style={styles.privacyLink}
+        >
+          <Text style={styles.privacyLinkText}>Política de Privacidade</Text>
+        </Pressable>
+
         {/* Configuração opcional do backend local disponível apenas em builds de desenvolvimento */}
         {__DEV__ && (
           <View style={[styles.card, { marginTop: spacing.lg }]}>
@@ -434,4 +456,16 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
   },
   dangerTitle: { color: colors.danger, fontSize: typography.sizes.sm, fontWeight: '700' },
+  privacyLink: {
+    minHeight: layout.minTouchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.md,
+  },
+  privacyLinkText: {
+    color: colors.accentTextOnDark,
+    fontSize: typography.sizes.sm,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
 });
