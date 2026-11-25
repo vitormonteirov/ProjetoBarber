@@ -88,6 +88,36 @@ chmod 600 "${FINAL_FILE}.sha256"
 
 echo "[$(date -Iseconds)] Backup concluído e verificado: ${FINAL_FILE}"
 
+# ------------------------------------------------------------------------------
+# Cópia externa (offsite): um backup que vive só na própria VPS se perde junto com ela.
+# Ative definindo BACKUP_RCLONE_REMOTE (ex.: "b2:meu-bucket/projetobarber") após configurar
+# o remote com `rclone config`. Por segurança (LGPD), só envia para terceiros backups
+# criptografados com 'age' — exige BACKUP_AGE_RECIPIENT.
+# ------------------------------------------------------------------------------
+RCLONE_REMOTE="${BACKUP_RCLONE_REMOTE:-$(read_env_var BACKUP_RCLONE_REMOTE "${ENV_FILE}")}"
+REMOTE_RETENTION_DAYS="${BACKUP_REMOTE_RETENTION_DAYS:-$(read_env_var BACKUP_REMOTE_RETENTION_DAYS "${ENV_FILE}")}"
+REMOTE_RETENTION_DAYS="${REMOTE_RETENTION_DAYS:-30}"
+
+if [[ -n "${RCLONE_REMOTE}" ]]; then
+  if [[ "${FINAL_FILE}" != *.age ]]; then
+    echo "[$(date -Iseconds)] ERRO: BACKUP_RCLONE_REMOTE definido, mas o backup não está criptografado. Configure BACKUP_AGE_RECIPIENT." >&2
+    exit 1
+  fi
+  if ! command -v rclone >/dev/null 2>&1; then
+    echo "[$(date -Iseconds)] ERRO: BACKUP_RCLONE_REMOTE definido, mas o binário 'rclone' não está instalado." >&2
+    exit 1
+  fi
+  rclone copy --immutable "${FINAL_FILE}" "${RCLONE_REMOTE}/"
+  rclone copy --immutable "${FINAL_FILE}.sha256" "${RCLONE_REMOTE}/"
+  # Confere que o arquivo remoto tem o mesmo tamanho/hash do local antes de considerar sucesso
+  rclone check --one-way --include "$(basename "${FINAL_FILE}")" "$(dirname "${FINAL_FILE}")" "${RCLONE_REMOTE}/"
+  echo "[$(date -Iseconds)] Cópia externa concluída e verificada em ${RCLONE_REMOTE}."
+  rclone delete --min-age "${REMOTE_RETENTION_DAYS}d" --include "barber_db_*" "${RCLONE_REMOTE}/"
+  echo "[$(date -Iseconds)] Retenção remota aplicada (${REMOTE_RETENTION_DAYS} dias)."
+else
+  echo "[$(date -Iseconds)] AVISO: Sem cópia externa. Defina BACKUP_RCLONE_REMOTE para não perder os backups junto com a VPS."
+fi
+
 # Remove backups e checksums mais antigos que RETENTION_DAYS dias
 find "${BACKUP_DIR}" -maxdepth 1 -type f \( -name "barber_db_*.sql.gz" -o -name "barber_db_*.sql.gz.age" -o -name "barber_db_*.sha256" \) -mtime +"${RETENTION_DAYS}" -delete
 echo "[$(date -Iseconds)] Limpeza concluída (retenção: ${RETENTION_DAYS} dias)."

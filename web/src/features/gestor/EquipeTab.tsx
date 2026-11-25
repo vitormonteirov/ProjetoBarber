@@ -92,8 +92,8 @@ export function EquipeTab() {
         return 'updated' as const;
       }
 
-      if (!senha || senha.length < 6) {
-        throw new Error('Informe uma senha inicial com pelo menos 6 caracteres.');
+      if (!senha || senha.length < 8) {
+        throw new Error('Informe uma senha inicial com pelo menos 8 caracteres.');
       }
 
       await gestorApi.cadastrarBarbeiro({
@@ -221,13 +221,13 @@ export function EquipeTab() {
           {editingId === null && (
             <div>
               <label htmlFor="eq-senha" className="mb-1 block text-sm font-semibold text-slate-200">
-                Senha inicial (mín. 6 caracteres) *
+                Senha inicial (mín. 8 caracteres) *
               </label>
               <input
                 id="eq-senha"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 placeholder="••••••"

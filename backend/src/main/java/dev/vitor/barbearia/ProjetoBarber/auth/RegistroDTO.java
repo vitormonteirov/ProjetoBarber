@@ -15,9 +15,10 @@ public record RegistroDTO(
     String email,
 
     @NotBlank(message = "A senha é obrigatória.")
-    @Size(min = 6, max = 72, message = "A senha deve conter entre 6 e 72 caracteres.")
+    @Size(min = 8, max = 72, message = "A senha deve conter entre 8 e 72 caracteres.")
     String senha,
 
-    @Size(max = 20, message = "O telefone deve ter no máximo 20 caracteres.")
+    @NotBlank(message = "O telefone (WhatsApp) é obrigatório.")
+    @Size(min = 10, max = 20, message = "O telefone deve ter entre 10 e 20 caracteres (com DDD).")
     String telefone
 ) {}

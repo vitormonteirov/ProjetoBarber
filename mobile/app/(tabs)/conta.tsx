@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,7 +11,7 @@ import {
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { LogOut, Server, ShieldCheck, User } from 'lucide-react-native';
+import { LogOut, Server, ShieldCheck, Trash2, User } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, radius, spacing, typography } from '@shared/theme/tokens';
 import { getApiBaseUrl, setCustomApiBaseUrl } from '@/lib/api/config';
@@ -19,10 +20,22 @@ import { AppButton } from '@/components/ui/AppButton';
 
 type AuthMode = 'login' | 'register';
 
+/** URL pública da Política de Privacidade (página /privacidade do site). */
+const PRIVACY_POLICY_URL =
+  process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL?.trim() || 'https://tenoriosbarber.com.br/privacidade';
+
+async function abrirPoliticaPrivacidade() {
+  try {
+    await Linking.openURL(PRIVACY_POLICY_URL);
+  } catch {
+    Alert.alert('Política de Privacidade', `Acesse: ${PRIVACY_POLICY_URL}`);
+  }
+}
+
 export default function ContaScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { user, login, registrar, logout } = useAuth();
+  const { user, login, registrar, logout, excluirConta } = useAuth();
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [nome, setNome] = useState('');
@@ -30,6 +43,10 @@ export default function ContaScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const [showExcluirConta, setShowExcluirConta] = useState(false);
+  const [senhaExclusao, setSenhaExclusao] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
 
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [apiUrlInput, setApiUrlInput] = useState(() => getApiBaseUrl());
@@ -44,12 +61,17 @@ export default function ContaScreen() {
       Alert.alert('Dados inválidos', 'Informe um e-mail válido.');
       return;
     }
-    if (senha.length < 6) {
-      Alert.alert('Dados inválidos', 'A senha deve conter pelo menos 6 caracteres.');
+    if (senha.length < 8) {
+      Alert.alert('Dados inválidos', 'A senha deve conter pelo menos 8 caracteres.');
       return;
     }
     if (mode === 'register' && nome.trim().length < 2) {
       Alert.alert('Dados inválidos', 'Informe seu nome completo.');
+      return;
+    }
+    const telefoneDigitos = telefone.replace(/\D/g, '');
+    if (mode === 'register' && telefoneDigitos.length < 10) {
+      Alert.alert('Dados inválidos', 'Informe um telefone/WhatsApp válido com DDD (ex.: 11 99999-8888).');
       return;
     }
 
@@ -62,7 +84,7 @@ export default function ContaScreen() {
               nome: nome.trim(),
               email: trimmedEmail,
               senha,
-              telefone: telefone.replace(/\D/g, '') || undefined,
+              telefone: telefoneDigitos,
             });
 
       if (logged.role === 'ROLE_BARBEIRO' || logged.role === 'ROLE_GESTOR') {
@@ -77,6 +99,38 @@ export default function ContaScreen() {
       );
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function confirmarExclusaoConta() {
+    if (!senhaExclusao) {
+      Alert.alert('Senha obrigatória', 'Informe sua senha atual para confirmar.');
+      return;
+    }
+    Alert.alert(
+      'Excluir conta definitivamente?',
+      'Seus dados pessoais serão removidos e seus próximos horários cancelados. Esta ação não pode ser desfeita.',
+      [
+        { text: 'Voltar', style: 'cancel' },
+        { text: 'Excluir', style: 'destructive', onPress: () => void handleExcluirConta() },
+      ],
+    );
+  }
+
+  async function handleExcluirConta() {
+    setExcluindo(true);
+    try {
+      await excluirConta(senhaExclusao);
+      setSenhaExclusao('');
+      setShowExcluirConta(false);
+      Alert.alert('Conta excluída', 'Sua conta foi excluída e seus dados pessoais foram anonimizados.');
+    } catch (err) {
+      Alert.alert(
+        'Não foi possível excluir a conta',
+        err instanceof Error ? err.message : 'Tente novamente.',
+      );
+    } finally {
+      setExcluindo(false);
     }
   }
 
@@ -135,6 +189,49 @@ export default function ContaScreen() {
               onPress={() => void logout()}
               style={{ marginTop: spacing.lg }}
             />
+
+            {/* Autoexclusão de conta (LGPD / exigência App Store e Google Play) — apenas clientes */}
+            {user.role === 'ROLE_CLIENTE' && (
+              <View style={styles.dangerZone}>
+                <Pressable
+                  onPress={() => setShowExcluirConta((prev) => !prev)}
+                  style={styles.serverToggle}
+                  accessibilityRole="button"
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Trash2 size={16} color={colors.danger} />
+                    <Text style={styles.dangerTitle}>Excluir minha conta</Text>
+                  </View>
+                  <Text style={styles.serverLink}>{showExcluirConta ? 'Ocultar' : 'Abrir'}</Text>
+                </Pressable>
+
+                {showExcluirConta && (
+                  <View style={{ marginTop: spacing.sm }}>
+                    <Text style={styles.infoBannerText}>
+                      Seus dados pessoais (nome, e-mail e telefone) serão removidos de forma definitiva e
+                      seus próximos horários serão cancelados.
+                    </Text>
+                    <Text style={[styles.label, { marginTop: spacing.md }]}>Senha atual</Text>
+                    <TextInput
+                      value={senhaExclusao}
+                      onChangeText={setSenhaExclusao}
+                      secureTextEntry
+                      autoCapitalize="none"
+                      maxLength={72}
+                      placeholder="Confirme sua senha"
+                      placeholderTextColor={colors.textSubtle}
+                      style={styles.input}
+                    />
+                    <AppButton
+                      title="Excluir definitivamente"
+                      variant="danger"
+                      loading={excluindo}
+                      onPress={confirmarExclusaoConta}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
           </View>
         ) : (
           <View style={styles.card}>
@@ -192,7 +289,7 @@ export default function ContaScreen() {
               value={senha}
               onChangeText={setSenha}
               secureTextEntry
-              placeholder="Mínimo 6 caracteres"
+              placeholder="Mínimo 8 caracteres"
               placeholderTextColor={colors.textSubtle}
               style={styles.input}
             />
@@ -205,6 +302,15 @@ export default function ContaScreen() {
             />
           </View>
         )}
+
+        {/* Política de Privacidade acessível sem login (LGPD art. 9º; exigência App Store/Google Play) */}
+        <Pressable
+          onPress={() => void abrirPoliticaPrivacidade()}
+          accessibilityRole="link"
+          style={styles.privacyLink}
+        >
+          <Text style={styles.privacyLinkText}>Política de Privacidade</Text>
+        </Pressable>
 
         {/* Configuração opcional do backend local disponível apenas em builds de desenvolvimento */}
         {__DEV__ && (
@@ -348,4 +454,23 @@ const styles = StyleSheet.create({
   serverTitle: { color: colors.textMain, fontSize: typography.sizes.sm, fontWeight: '700' },
   serverLink: { color: colors.accentTextOnDark, fontSize: typography.sizes.xs, fontWeight: '700' },
   serverCurrent: { color: colors.textSubtle, fontSize: typography.sizes.xs },
+  dangerZone: {
+    marginTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle,
+    paddingTop: spacing.md,
+  },
+  dangerTitle: { color: colors.danger, fontSize: typography.sizes.sm, fontWeight: '700' },
+  privacyLink: {
+    minHeight: layout.minTouchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.md,
+  },
+  privacyLinkText: {
+    color: colors.accentTextOnDark,
+    fontSize: typography.sizes.sm,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
 });

@@ -24,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
@@ -280,6 +281,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.CONFLICT,
                 "Recurso Temporariamente Ocupado",
                 "https://barber.dev/errors/lock-conflict",
+                msg,
+                msg);
+    }
+
+    @ExceptionHandler(CredentialsExpiredException.class)
+    public ProblemDetail handleCredentialsExpired(CredentialsExpiredException ex) {
+        String msg = "Sua sessão expirou. Faça login novamente.";
+        return buildProblem(
+                HttpStatus.UNAUTHORIZED,
+                "Sessão Expirada",
+                "https://barber.dev/errors/session-expired",
                 msg,
                 msg);
     }

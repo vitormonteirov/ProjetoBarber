@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.historico;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -119,4 +120,12 @@ public interface AtendimentoHistoricoRepository extends JpaRepository<Atendiment
             ORDER BY CAST(h.dataHoraAtendimento AS LocalDate) ASC
             """)
     List<Object[]> totalizarPorDia(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
+
+    /**
+     * Anonimiza o nome do cliente nos snapshots financeiros (LGPD art. 16: os valores são mantidos
+     * por obrigação legal, mas sem identificar o titular). SQL nativo porque a entidade é @Immutable.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE atendimento_historico SET cliente_nome = :nomeAnonimo WHERE cliente_id = :clienteId", nativeQuery = true)
+    int anonimizarNomeCliente(@Param("clienteId") Long clienteId, @Param("nomeAnonimo") String nomeAnonimo);
 }

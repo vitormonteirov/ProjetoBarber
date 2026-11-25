@@ -47,6 +47,18 @@ export function getTodayIsoLocal(): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Janela máxima de autoagendamento do cliente (espelha app.agendamento.janela-maxima-dias no backend). */
+export const JANELA_MAXIMA_AGENDAMENTO_DIAS = 45;
+
+export function getIsoLocalDaysAhead(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export function getTomorrowIsoLocal(): string {
   const d = new Date();
   d.setDate(d.getDate() + 1);

@@ -1,5 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
+import org.springframework.data.jpa.repository.Modifying;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
@@ -109,6 +110,9 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
 
     long countByClienteIdAndStatus(Long clienteId, StatusAgendamento status);
 
+    /** Quantidade de agendamentos de um cliente em um status a partir de um instante (limite antiabuso). */
+    long countByClienteIdAndStatusAndDataHoraAfter(Long clienteId, StatusAgendamento status, LocalDateTime referencia);
+
     /** [clienteId, totalStatus] */
     @Query("""
             SELECT a.cliente.id, COUNT(a)
@@ -124,5 +128,13 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
 
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
     Page<AgendamentoModel> findByStatusOrderByDataHoraAsc(StatusAgendamento status, Pageable pageable);
+
+    /** Agendamentos futuros de um cliente em um status (usado na autoexclusão de conta). */
+    List<AgendamentoModel> findByClienteIdAndStatusAndDataHoraAfter(Long clienteId, StatusAgendamento status, LocalDateTime referencia);
+
+    /** Remove notas livres (podem conter dados pessoais) de todos os agendamentos de um cliente (LGPD). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE AgendamentoModel a SET a.notaAlteracao = NULL WHERE a.cliente.id = :clienteId AND a.notaAlteracao IS NOT NULL")
+    int limparNotasDoCliente(@Param("clienteId") Long clienteId);
 }
 

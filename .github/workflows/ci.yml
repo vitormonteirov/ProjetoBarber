@@ -149,3 +149,38 @@ jobs:
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
           exit-code: '1'
+
+  # O scan 'fs' acima cobre lockfiles e IaC, mas NÃO os pacotes do sistema operacional e do JRE/Node
+  # dentro das imagens. Este job constrói as imagens reais de produção e as varre, para que CVEs de
+  # imagens base desatualizadas (eclipse-temurin, node) quebrem o CI em vez de passarem despercebidos.
+  container-image-scan:
+    name: Security - Trivy Image Scan (${{ matrix.image.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - name: backend
+            context: backend
+            dockerfile: backend/Dockerfile
+          - name: web
+            context: .
+            dockerfile: web/Dockerfile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production image
+        run: docker build -t projetobarber-${{ matrix.image.name }}:ci -f ${{ matrix.image.dockerfile }} ${{ matrix.image.context }}
+
+      - name: Trivy image scan (OS + runtime, HIGH/CRITICAL com correção disponível)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'projetobarber-${{ matrix.image.name }}:ci'
+          scanners: 'vuln'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'

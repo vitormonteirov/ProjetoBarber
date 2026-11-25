@@ -9,6 +9,6 @@ public record AlterarSenhaDTO(
         String senhaAtual,
 
         @NotBlank(message = "A nova senha é obrigatória.")
-        @Size(min = 6, max = 72, message = "A nova senha deve conter entre 6 e 72 caracteres.")
+        @Size(min = 8, max = 72, message = "A nova senha deve conter entre 8 e 72 caracteres.")
         String novaSenha
 ) {}

@@ -571,6 +571,58 @@ class AgendamentoServiceTest {
     }
 
     @Test
+    @DisplayName("Autoagendamento do cliente: rejeita data além da janela máxima e horário fora da grade de 30 minutos")
+    void deveRejeitarAutoagendamentoForaDaJanelaOuDaGrade() {
+        when(clienteService.buscarPorEmail("joao@barber.com")).thenReturn(Optional.of(cliente));
+
+        LocalDateTime muitoDistante = LocalDateTime.now().plusDays(90).withHour(14).withMinute(0);
+        BusinessRuleException exJanela = assertThrows(BusinessRuleException.class,
+                () -> agendamentoService.agendar(new AgendamentoDTO(null, 1L, 1L, muitoDistante), "joao@barber.com", false));
+        assertTrue(exJanela.getMessage().contains("45 dias"));
+
+        LocalDateTime foraDaGrade = horarioFuturo.withMinute(7);
+        BusinessRuleException exGrade = assertThrows(BusinessRuleException.class,
+                () -> agendamentoService.agendar(new AgendamentoDTO(null, 1L, 1L, foraDaGrade), "joao@barber.com", false));
+        assertTrue(exGrade.getMessage().contains("Horário inválido"));
+
+        verify(barbeiroService, never()).buscarPorIdComLock(any());
+        verify(agendamentoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Autoagendamento do cliente: bloqueia quando já existem 2 agendamentos futuros em aberto (antiabuso)")
+    void deveBloquearAutoagendamentoAcimaDoLimiteDeFuturos() {
+        when(clienteService.buscarPorEmail("joao@barber.com")).thenReturn(Optional.of(cliente));
+        when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico));
+        when(agendamentoRepository.existsByClienteIdAndBarbeiroIdAndDiaLimit(eq(1L), eq(1L), any(), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(false);
+        when(agendamentoRepository.countByClienteIdAndStatusAndDataHoraAfter(eq(1L), eq(StatusAgendamento.AGENDADO), any())).thenReturn(2L);
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> agendamentoService.agendar(new AgendamentoDTO(null, 1L, 1L, horarioFuturo), "joao@barber.com", false));
+
+        assertTrue(ex.getMessage().contains("máximo de 2"));
+        verify(agendamentoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Balcão (Barbeiro/Gestor) não é afetado pelos limites antiabuso do autoagendamento")
+    void naoDeveAplicarLimitesAntiabusoNoBalcao() {
+        LocalDateTime distante = LocalDateTime.now().plusDays(90).withHour(14).withMinute(0);
+        AgendamentoDTO dto = new AgendamentoDTO(1L, 1L, 1L, distante);
+
+        when(clienteService.buscarPorId(1L)).thenReturn(Optional.of(cliente));
+        when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
+        when(servicoService.buscarPorIds(any())).thenReturn(java.util.List.of(servico));
+        when(agendamentoRepository.save(any(AgendamentoModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AgendamentoModel resultado = agendamentoService.agendar(dto, "gestor@barber.com", true);
+
+        assertNotNull(resultado);
+        verify(agendamentoRepository, never()).countByClienteIdAndStatusAndDataHoraAfter(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("Deve lançar ConflictException (409) em transições de estado inválidas (cancelar já cancelado/concluído, concluir não-agendado)")
     void deveLancarConflictExceptionEmTransicoesDeEstadoInvalidas() {
         AgendamentoModel cancelado = AgendamentoModel.builder()

@@ -18,6 +18,8 @@ interface AuthContextValue {
   login: (dto: LoginDTO) => Promise<SessionUser>;
   registrar: (dto: RegistroDTO) => Promise<SessionUser>;
   logout: () => void;
+  /** Autoexclusão (LGPD): anonimiza a conta no servidor e encerra a sessão local. */
+  excluirConta: (senha: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -159,9 +161,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, [queryClient]);
 
+  const excluirConta = useCallback(
+    async (senha: string) => {
+      await authApi.excluirConta(senha);
+      // O servidor já revogou todos os tokens: limpa apenas o estado local (sem chamar /logout)
+      clearStoredSession();
+      queryClient.clear();
+      setUser(null);
+    },
+    [queryClient],
+  );
+
   const value = useMemo(
-    () => ({ user, isHydrated, login, registrar, logout }),
-    [user, isHydrated, login, registrar, logout],
+    () => ({ user, isHydrated, login, registrar, logout, excluirConta }),
+    [user, isHydrated, login, registrar, logout, excluirConta],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

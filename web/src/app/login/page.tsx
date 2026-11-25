@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Lock, Mail, Phone, User } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -29,6 +30,13 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+
+    const telefoneDigitos = telefone.replace(/\D/g, '');
+    if (mode === 'register' && telefoneDigitos.length < 10) {
+      setErrorMsg('Informe um telefone/WhatsApp válido com DDD (ex.: 11 99999-8888).');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -39,7 +47,7 @@ export default function LoginPage() {
               nome: nome.trim(),
               email: email.trim(),
               senha,
-              telefone: telefone.replace(/\D/g, '') || undefined,
+              telefone: telefoneDigitos,
             });
 
       router.replace(getDefaultRouteForRole(loggedUser.role));
@@ -213,15 +221,26 @@ export default function LoginPage() {
                 id="auth-senha"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
+                placeholder="Mínimo 8 caracteres"
                 className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
               />
             </div>
           </div>
+
+          {mode === 'register' && (
+            <p className="text-xs leading-relaxed text-slate-400">
+              Usamos seu nome, e-mail e telefone para gerenciar sua conta e seus agendamentos. Saiba
+              mais na nossa{' '}
+              <Link href="/privacidade" className="font-semibold text-sky-400 hover:underline">
+                Política de Privacidade
+              </Link>
+              .
+            </p>
+          )}
 
           <Button type="submit" fullWidth size="lg" loading={submitting}>
             {mode === 'login' ? 'Entrar' : 'Criar conta e continuar'}

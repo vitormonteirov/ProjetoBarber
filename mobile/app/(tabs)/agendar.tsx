@@ -160,8 +160,8 @@ export default function AgendarScreen() {
       let activeUser = user;
       if (!activeUser) {
         if (authMode === 'register') {
-          if (!nome.trim() || !telefone.trim() || !email.trim() || senha.length < 6) {
-            throw new Error('Preencha nome, WhatsApp, e-mail e senha (mín. 6 caracteres).');
+          if (!nome.trim() || !telefone.trim() || !email.trim() || senha.length < 8) {
+            throw new Error('Preencha nome, WhatsApp, e-mail e senha (mín. 8 caracteres).');
           }
           activeUser = await registrar({
             nome: nome.trim(),
@@ -581,7 +581,7 @@ export default function AgendarScreen() {
                   style={styles.input}
                 />
                 <TextInput
-                  placeholder="Senha (mín. 6 caracteres)"
+                  placeholder="Senha (mín. 8 caracteres)"
                   placeholderTextColor={colors.textSubtle}
                   secureTextEntry
                   value={senha}

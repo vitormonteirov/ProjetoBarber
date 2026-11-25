@@ -6,6 +6,8 @@ const INTERNAL_PROXY_SECRET_HEADER = 'x-internal-proxy-secret';
 const DEFAULT_MAX_PROXY_BODY_BYTES = 131_072; // 128 KB
 const UPSTREAM_TIMEOUT_MS = 15_000;
 const INVALID_SEGMENT_PATTERN = /[/\\?%#]|[\u0000-\u001f\u007f]/;
+// Literal IPv4/IPv6 único (sem vírgulas/espaços), validado novamente no RateLimitingFilter
+const CLIENT_IP_PATTERN = /^[0-9a-fA-F.:]{2,45}$/;
 
 function getBackendOrigin(): URL {
   const raw = (process.env.BACKEND_URL ?? 'http://127.0.0.1:8080').replace(/\/+$/, '');
@@ -25,7 +27,7 @@ function buildSafeTargetUrl(segments: string[], search: string): URL | null {
   const encodedSegments: string[] = [];
   for (const rawSeg of segments) {
     const seg = rawSeg.trim();
-    if (!seg || seg === '.' || seg === '..' || INVALID_SEGMENT_PATTERN.test(seg)) {
+    if (!seg || seg === '.' || seg.includes('..') || INVALID_SEGMENT_PATTERN.test(seg)) {
       return null;
     }
     encodedSegments.push(encodeURIComponent(seg));
@@ -139,16 +141,16 @@ async function proxyRequest(
     if (val) headers.set(key, val);
   }
 
+  // IP do cliente: somente X-Real-IP (sobrescrito pelo Caddy com o IP TCP real) ou CF-Connecting-IP
+  // quando explicitamente confiável. A cadeia X-Forwarded-For recebida NUNCA é repassada, pois um
+  // cliente poderia pré-injetar hops falsos para fugir do rate limiting por IP no backend.
   const trustCloudflare = process.env.TRUST_CLOUDFLARE_HEADERS === 'true';
   const cfIp = trustCloudflare ? req.headers.get('cf-connecting-ip')?.trim() : null;
-  const realIp = cfIp || req.headers.get('x-real-ip')?.trim() || null;
-  const forwardedFor = req.headers.get('x-forwarded-for')?.trim() || realIp;
+  const clientIp = cfIp || req.headers.get('x-real-ip')?.trim() || null;
 
-  if (forwardedFor) {
-    headers.set('x-forwarded-for', forwardedFor);
-  }
-  if (realIp) {
-    headers.set('x-real-ip', realIp);
+  if (clientIp && CLIENT_IP_PATTERN.test(clientIp)) {
+    headers.set('x-forwarded-for', clientIp);
+    headers.set('x-real-ip', clientIp);
   }
 
   const proxySecret = process.env.INTERNAL_PROXY_SECRET?.trim();

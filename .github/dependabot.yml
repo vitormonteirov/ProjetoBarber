@@ -1,5 +1,6 @@
-# Configurado com open-pull-requests-limit: 0 para desativar PRs rotineiros de versão
-# e manter apenas alertas/PRs de correção de vulnerabilidades de segurança (CVEs).
+# Pacotes de aplicação (maven/npm/actions): open-pull-requests-limit: 0 desativa PRs rotineiros de versão
+# e mantém apenas alertas/PRs de correção de vulnerabilidades de segurança (CVEs).
+# Imagens Docker são a exceção (ver abaixo).
 version: 2
 updates:
   - package-ecosystem: "maven"
@@ -29,11 +30,16 @@ updates:
       - "dependencies"
       - "mobile"
 
+  # Imagens Docker: os security updates do Dependabot NÃO cobrem tags de imagem, então as imagens base
+  # (eclipse-temurin, node, postgres, caddy) recebem PRs mensais de versão patch/minor (major ignorado).
   - package-ecosystem: "docker"
     directory: "/backend"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 0
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "docker"
@@ -41,8 +47,24 @@ updates:
   - package-ecosystem: "docker"
     directory: "/web"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 0
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    labels:
+      - "dependencies"
+      - "docker"
+
+  # Imagens referenciadas no docker-compose.yml (postgres, caddy)
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "docker"

@@ -21,7 +21,7 @@ public record CriarBarbeiroUserDTO(
     String email,
 
     @NotBlank(message = "A senha inicial é obrigatória.")
-    @Size(min = 6, max = 72, message = "A senha deve conter entre 6 e 72 caracteres.")
+    @Size(min = 8, max = 72, message = "A senha deve conter entre 8 e 72 caracteres.")
     String senha,
 
     @NotBlank(message = "O telefone é obrigatório.")

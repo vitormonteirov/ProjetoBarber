@@ -46,6 +46,30 @@ class AppSecHardeningUnitTest {
     }
 
     @Test
+    @DisplayName("TokenService preserva auth_time na renovação e aplica idade máxima de sessão (14 dias)")
+    void tokenServicePreservaAuthTimeEAplicaIdadeMaximaDeSessao() {
+        TokenService tokenService = new TokenService(TEST_SECRET, "ProjetoBarber-API", 8);
+        UsuarioModel usuario = UsuarioModel.builder()
+                .id(11L).nome("Cliente").email("sessao@barber.com").senha("$2a$10$hash")
+                .role(Role.ROLE_CLIENTE).ativo(true).tokenVersion(0).build();
+
+        java.time.Instant loginOriginal = java.time.Instant.now().minus(java.time.Duration.ofDays(5));
+        String renovado = tokenService.gerarToken(usuario, loginOriginal);
+        TokenService.TokenPayload payload = tokenService.validarTokenComPayload(renovado);
+
+        assertNotNull(payload);
+        assertEquals(loginOriginal.getEpochSecond(), payload.authTime().getEpochSecond());
+        assertFalse(tokenService.sessaoExcedeuIdadeMaxima(payload.authTime()));
+        assertTrue(tokenService.sessaoExcedeuIdadeMaxima(java.time.Instant.now().minus(java.time.Duration.ofDays(15))));
+        assertTrue(tokenService.sessaoExcedeuIdadeMaxima(null));
+
+        // Login novo: auth_time ~ agora
+        TokenService.TokenPayload novo = tokenService.validarTokenComPayload(tokenService.gerarToken(usuario));
+        assertNotNull(novo);
+        assertTrue(java.time.Duration.between(novo.authTime(), java.time.Instant.now()).abs().toSeconds() < 5);
+    }
+
+    @Test
     @DisplayName("TokenService gera JWT HS256 com jti e tokenVersion (tv) e SecurityFilter revoga imediatamente após incremento")
     void jwtRevogacaoImediataPorTokenVersion() throws Exception {
         TokenService tokenService = new TokenService(TEST_SECRET, "ProjetoBarber-API", 8);

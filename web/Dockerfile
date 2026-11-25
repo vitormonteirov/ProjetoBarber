@@ -2,7 +2,7 @@
 # ESTÁGIO 1: Dependências e Build do Next.js (com acesso a ../shared)
 # Contexto esperado: raiz do repositório (.)
 # ==============================================================================
-FROM node:22.14.0-alpine AS builder
+FROM node:22.23.5-alpine AS builder
 WORKDIR /app
 
 # Camada compartilhada (Opção A)
@@ -24,7 +24,7 @@ RUN npm run build
 # ==============================================================================
 # ESTÁGIO 2: Runtime Standalone Enxuto com Usuário Não-Root e Diretório Imutável
 # ==============================================================================
-FROM node:22.14.0-alpine AS runner
+FROM node:22.23.5-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \
@@ -36,7 +36,11 @@ ENV NODE_ENV=production \
 RUN apk add --no-cache tzdata \
     && cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime \
     && echo "America/Sao_Paulo" > /etc/timezone \
-    && addgroup -S nodejs && adduser -S nextjs -G nodejs
+    && addgroup -S nodejs && adduser -S nextjs -G nodejs \
+    # O runtime só executa `node server.js`: remove npm/npx, corepack e yarn que vêm na imagem base
+    # (fonte recorrente de CVEs no Trivy e superfície desnecessária em produção)
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 COPY --from=builder --chown=root:nodejs /app/web/.next/standalone ./
 COPY --from=builder --chown=root:nodejs /app/web/.next/static ./.next/static
