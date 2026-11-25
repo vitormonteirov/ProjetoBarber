@@ -64,6 +64,7 @@ public class SecurityFilter extends OncePerRequestFilter {
                 var authentication = new UsernamePasswordAuthenticationToken(
                         usuario, null, usuario.getAuthorities());
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+                request.setAttribute(TokenService.REQUEST_ATTR_AUTH_TIME, payload.authTime());
             }
         }
 

@@ -11,10 +11,13 @@ import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioModel;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
@@ -69,15 +72,23 @@ public class AuthService {
         return new LoginResponseDTO(token, usuario.getId(), usuario.getNome(), usuario.getEmail(), usuario.getRole());
     }
 
+    /**
+     * Renova o token preservando o instante do login original. Sessões mais antigas que a idade máxima
+     * configurada (api.security.token.max-session-days) exigem novo login, para que um token vazado
+     * não possa ser renovado indefinidamente.
+     */
     @Transactional(readOnly = true)
-    public LoginResponseDTO renovarSessao(String email) {
+    public LoginResponseDTO renovarSessao(String email, Instant authTimeOriginal) {
+        if (tokenService.sessaoExcedeuIdadeMaxima(authTimeOriginal)) {
+            throw new CredentialsExpiredException("Sua sessão expirou. Faça login novamente.");
+        }
         String emailNormalizado = SecurityUtils.normalizeEmail(email);
         UsuarioModel usuario = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
                 .orElseThrow(() -> new dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException("Usuário não encontrado."));
         if (Boolean.FALSE.equals(usuario.getAtivo())) {
             throw new org.springframework.security.access.AccessDeniedException("Sua conta está desativada.");
         }
-        String novoToken = tokenService.gerarToken(usuario);
+        String novoToken = tokenService.gerarToken(usuario, authTimeOriginal);
         return new LoginResponseDTO(novoToken, usuario.getId(), usuario.getNome(), usuario.getEmail(), usuario.getRole());
     }
 

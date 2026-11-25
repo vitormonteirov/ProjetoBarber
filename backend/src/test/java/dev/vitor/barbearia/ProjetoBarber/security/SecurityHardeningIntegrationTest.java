@@ -277,9 +277,18 @@ class SecurityHardeningIntegrationTest {
                 .ativo(true)
                 .build());
 
-        var renovado = authService.renovarSessao(email);
+        java.time.Instant loginOriginal = java.time.Instant.now().minus(java.time.Duration.ofDays(3));
+        var renovado = authService.renovarSessao(email, loginOriginal);
         assertNotNull(renovado.token());
         assertEquals(email, tokenService.validarToken(renovado.token()));
+        // A renovação preserva o instante do login original (não estende a sessão indefinidamente)
+        assertEquals(loginOriginal.getEpochSecond(),
+                tokenService.validarTokenComPayload(renovado.token()).authTime().getEpochSecond());
+
+        // Sessão iniciada há mais tempo que a idade máxima (14 dias) não pode ser renovada
+        java.time.Instant loginAntigo = java.time.Instant.now().minus(java.time.Duration.ofDays(15));
+        assertThrows(org.springframework.security.authentication.CredentialsExpiredException.class,
+                () -> authService.renovarSessao(email, loginAntigo));
 
         // Tentativa com senha atual errada deve falhar
         assertThrows(dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException.class, () ->

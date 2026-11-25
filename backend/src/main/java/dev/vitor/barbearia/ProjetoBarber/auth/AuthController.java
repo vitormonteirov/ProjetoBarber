@@ -1,6 +1,10 @@
 package dev.vitor.barbearia.ProjetoBarber.auth;
 
 import dev.vitor.barbearia.ProjetoBarber.cliente.ExclusaoContaService;
+import dev.vitor.barbearia.ProjetoBarber.security.TokenService;
+import org.springframework.web.bind.annotation.RequestAttribute;
+
+import java.time.Instant;
 import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -36,11 +40,13 @@ public class AuthController {
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<LoginResponseDTO> refresh(@AuthenticationPrincipal UserDetails userDetails) {
-        if (userDetails == null) {
+    public ResponseEntity<LoginResponseDTO> refresh(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestAttribute(name = TokenService.REQUEST_ATTR_AUTH_TIME, required = false) Instant authTime) {
+        if (userDetails == null || authTime == null) {
             throw new AccessDeniedException("Sessão inválida ou expirada.");
         }
-        return ResponseEntity.ok(authService.renovarSessao(userDetails.getUsername()));
+        return ResponseEntity.ok(authService.renovarSessao(userDetails.getUsername(), authTime));
     }
 
     @PatchMapping("/alterar-senha")

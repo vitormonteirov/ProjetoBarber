@@ -20,16 +20,26 @@ import java.util.UUID;
 public class TokenService {
 
     public static final String CLAIM_TOKEN_VERSION = "tv";
+    /** Instante (epoch seconds) do login original; preservado nas renovações via /api/auth/refresh. */
+    public static final String CLAIM_AUTH_TIME = "auth_time";
+    /** Atributo de request preenchido pelo SecurityFilter com o {@link TokenPayload#authTime()} do token. */
+    public static final String REQUEST_ATTR_AUTH_TIME = "dev.vitor.barbearia.ProjetoBarber.security.TokenService.authTime";
 
-    public record TokenPayload(String email, int tokenVersion) {}
+    private static final long DEFAULT_MAX_SESSION_DAYS = 14;
+
+    /**
+     * @param authTime instante do login original (para tokens legados sem a claim, usa o {@code iat}).
+     */
+    public record TokenPayload(String email, int tokenVersion, Instant authTime) {}
 
     private final SecretKey signingKey;
     private final String issuer;
     private final long expirationHours;
+    private final long maxSessionDays;
     private final Clock clock;
 
     public TokenService(String secret, String issuer, long expirationHours) {
-        this(secret, issuer, expirationHours, Clock.systemUTC());
+        this(secret, issuer, expirationHours, DEFAULT_MAX_SESSION_DAYS, Clock.systemUTC());
     }
 
     @Autowired
@@ -37,6 +47,7 @@ public class TokenService {
             @Value("${api.security.token.secret:}") String secret,
             @Value("${api.security.token.issuer:ProjetoBarber-API}") String issuer,
             @Value("${api.security.token.expiration-hours:8}") long expirationHours,
+            @Value("${api.security.token.max-session-days:14}") long maxSessionDays,
             Clock clock) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException(
@@ -49,12 +60,23 @@ public class TokenService {
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.issuer = issuer;
         this.expirationHours = expirationHours;
+        this.maxSessionDays = maxSessionDays > 0 ? maxSessionDays : DEFAULT_MAX_SESSION_DAYS;
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    /** Emite token para um login novo (auth_time = agora). */
     public String gerarToken(UsuarioModel usuario) {
+        return gerarToken(usuario, Instant.now(clock));
+    }
+
+    /**
+     * Emite token preservando o instante do login original (usado na renovação de sessão), para que
+     * a sessão não possa ser estendida indefinidamente com refreshes sucessivos.
+     */
+    public String gerarToken(UsuarioModel usuario, Instant authTime) {
         Instant agora = Instant.now(clock);
         Instant expiracao = agora.plus(expirationHours, ChronoUnit.HOURS);
+        Instant authTimeEfetivo = authTime != null ? authTime : agora;
 
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
@@ -64,6 +86,7 @@ public class TokenService {
                 .claim("nome", usuario.getNome())
                 .claim("role", usuario.getRole().name())
                 .claim(CLAIM_TOKEN_VERSION, usuario.getTokenVersionSeguro())
+                .claim(CLAIM_AUTH_TIME, authTimeEfetivo.getEpochSecond())
                 .issuedAt(Date.from(agora))
                 .expiration(Date.from(expiracao))
                 .signWith(signingKey, Jwts.SIG.HS256)
@@ -89,9 +112,21 @@ public class TokenService {
             }
             Number tv = claims.get(CLAIM_TOKEN_VERSION, Number.class);
             int tokenVersion = tv != null ? tv.intValue() : 0;
-            return new TokenPayload(subject, tokenVersion);
+            Number authTimeClaim = claims.get(CLAIM_AUTH_TIME, Number.class);
+            Instant authTime = authTimeClaim != null
+                    ? Instant.ofEpochSecond(authTimeClaim.longValue())
+                    : (claims.getIssuedAt() != null ? claims.getIssuedAt().toInstant() : Instant.now(clock));
+            return new TokenPayload(subject, tokenVersion, authTime);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Indica se a sessão iniciada em {@code authTime} já ultrapassou a idade máxima permitida para renovação. */
+    public boolean sessaoExcedeuIdadeMaxima(Instant authTime) {
+        if (authTime == null) {
+            return true;
+        }
+        return Instant.now(clock).isAfter(authTime.plus(maxSessionDays, ChronoUnit.DAYS));
     }
 }
