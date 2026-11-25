@@ -158,7 +158,7 @@ class SecurityHardeningIntegrationTest {
                 vitima.getId(),
                 barbeiro.getId(),
                 1L,
-                LocalDateTime.now().plusDays(3).withHour(10).withMinute(0));
+                LocalDateTime.now().plusDays(3).with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY)).withHour(10).withMinute(0));
 
         assertThrows(AccessDeniedException.class, () ->
                 agendamentoService.agendar(dtoMalicioso, "atacante.bola@barber.com", false));

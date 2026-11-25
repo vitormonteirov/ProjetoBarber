@@ -43,6 +43,7 @@ public class ExpedienteService {
 
     private static final Locale PT_BR = Locale.of("pt", "BR");
     private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final Set<DayOfWeek> DIAS_FECHADOS_POR_PADRAO = Set.of(DayOfWeek.SUNDAY);
 
     private final ExpedienteDiaRepository expedienteDiaRepository;
     private final FeriadoRepository feriadoRepository;
@@ -76,6 +77,11 @@ public class ExpedienteService {
             return JornadaDia.aberto(dia.getHorarioInicio(), dia.getHorarioFim(), dia.getPausaInicio(), dia.getPausaFim());
         }
 
+        if (fechadoPorPadrao(data.getDayOfWeek())) {
+            return JornadaDia.fechado(String.format(
+                    "A barbearia não abre aos %ss.", nomeDia(data.getDayOfWeek())));
+        }
+
         return JornadaDia.aberto(
                 barbeiro.getHorarioInicioExpediente() != null ? barbeiro.getHorarioInicioExpediente() : BarbeiroModel.EXPEDIENTE_INICIO_PADRAO,
                 barbeiro.getHorarioFimExpediente() != null ? barbeiro.getHorarioFimExpediente() : BarbeiroModel.EXPEDIENTE_FIM_PADRAO,
@@ -101,6 +107,9 @@ public class ExpedienteService {
             if (dia != null) {
                 grade.add(new ExpedienteDiaResponseDTO(dow.getValue(), nomeDia(dow), Boolean.TRUE.equals(dia.getTrabalha()),
                         dia.getHorarioInicio(), dia.getHorarioFim(), dia.getPausaInicio(), dia.getPausaFim(), true));
+            } else if (fechadoPorPadrao(dow)) {
+                grade.add(new ExpedienteDiaResponseDTO(dow.getValue(), nomeDia(dow), false,
+                        null, null, null, null, false));
             } else {
                 grade.add(new ExpedienteDiaResponseDTO(dow.getValue(), nomeDia(dow), true,
                         barbeiro.getHorarioInicioExpediente() != null ? barbeiro.getHorarioInicioExpediente() : BarbeiroModel.EXPEDIENTE_INICIO_PADRAO,
@@ -213,6 +222,14 @@ public class ExpedienteService {
     private BarbeiroModel buscarBarbeiro(Long barbeiroId) {
         return barbeiroRepository.findById(barbeiroId)
                 .orElseThrow(() -> new ResourceNotFoundException("Barbeiro não encontrado com ID: " + barbeiroId));
+    }
+
+    /**
+     * Dias em que a barbearia fecha quando o barbeiro não tem grade semanal personalizada para eles.
+     * O Gestor ainda pode abrir um desses dias para um barbeiro específico na aba "Horários e Feriados".
+     */
+    static boolean fechadoPorPadrao(DayOfWeek dow) {
+        return DIAS_FECHADOS_POR_PADRAO.contains(dow);
     }
 
     static String nomeDia(DayOfWeek dow) {

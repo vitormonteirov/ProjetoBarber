@@ -254,6 +254,57 @@ class AgendaPeriodoEExpedienteIntegrationTest {
     }
 
     @Test
+    @DisplayName("Domingo é fechado por padrão: sem horários, agendamento rejeitado e grade mostra folga")
+    void domingoFechadoPorPadrao() throws Exception {
+        LocalDate domingo = proximo(DayOfWeek.SUNDAY);
+        mockMvc.perform(get("/api/agendamentos/disponibilidade")
+                        .param("barbeiroId", barbeiro.getId().toString())
+                        .param("servicoId", servico.getId().toString())
+                        .param("data", domingo.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        mockMvc.perform(post("/api/agendamentos")
+                        .header("Authorization", bearer(userGestor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"barbeiroId": %d, "servicoId": %d, "dataHora": "%sT10:00:00", "nomeNaoUsuario": "Avulso"}
+                                """.formatted(barbeiro.getId(), servico.getId(), domingo)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("não abre aos domingos")));
+
+        mockMvc.perform(get("/api/gestor/barbeiros/" + barbeiro.getId() + "/expediente-semanal")
+                        .header("Authorization", bearer(userGestor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[6].diaSemana", is(7)))
+                .andExpect(jsonPath("$[6].trabalha", is(false)))
+                .andExpect(jsonPath("$[6].personalizado", is(false)))
+                .andExpect(jsonPath("$[5].trabalha", is(true)));
+    }
+
+    @Test
+    @DisplayName("Gestor pode abrir o domingo para um barbeiro específico na grade semanal")
+    void gestorPodeAbrirDomingoParaUmBarbeiro() throws Exception {
+        mockMvc.perform(put("/api/gestor/barbeiros/" + barbeiro.getId() + "/expediente-semanal")
+                        .header("Authorization", bearer(userGestor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"dias": [{"diaSemana": 7, "trabalha": true, "horarioInicio": "09:00", "horarioFim": "12:00"}]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[6].trabalha", is(true)))
+                .andExpect(jsonPath("$[6].personalizado", is(true)));
+
+        LocalDate domingo = proximo(DayOfWeek.SUNDAY);
+        mockMvc.perform(get("/api/agendamentos/disponibilidade")
+                        .param("barbeiroId", barbeiro.getId().toString())
+                        .param("servicoId", servico.getId().toString())
+                        .param("data", domingo.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(6)));
+    }
+
+    @Test
     @DisplayName("Grade semanal inválida é rejeitada e só o Gestor pode alterá-la")
     void gradeSemanalValidaERestritaAoGestor() throws Exception {
         String fimAntesDoInicio = """
