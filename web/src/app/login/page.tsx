@@ -213,11 +213,11 @@ export default function LoginPage() {
                 id="auth-senha"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
+                placeholder="Mínimo 8 caracteres"
                 className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
               />
             </div>

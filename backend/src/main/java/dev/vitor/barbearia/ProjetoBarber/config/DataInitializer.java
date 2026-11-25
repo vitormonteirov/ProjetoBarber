@@ -126,28 +126,6 @@ public class DataInitializer implements CommandLineRunner {
             String datasourcePassword,
             String jwtSecret,
             String gestorEmail,
-            String gestorSenha) {
-        validarConfiguracaoSeguranca(
-                isProd,
-                gestorJaExiste,
-                datasourceUrl,
-                datasourcePassword,
-                jwtSecret,
-                gestorEmail,
-                gestorSenha,
-                false,
-                "",
-                "https://tenoriosbarber.com.br"
-        );
-    }
-
-    static void validarConfiguracaoSeguranca(
-            boolean isProd,
-            boolean gestorJaExiste,
-            String datasourceUrl,
-            String datasourcePassword,
-            String jwtSecret,
-            String gestorEmail,
             String gestorSenha,
             boolean trustForwardedHeaders,
             String internalProxySecret,
@@ -179,10 +157,12 @@ public class DataInitializer implements CommandLineRunner {
                 throw new IllegalStateException(
                         "[SECURITY FAIL-FAST] Nenhum Gestor cadastrado e GESTOR_EMAIL/GESTOR_SENHA ausentes no perfil prod.");
             }
-            if (trustForwardedHeaders && (internalProxySecret == null
-                    || internalProxySecret.getBytes(StandardCharsets.UTF_8).length < 32)) {
+            // Obrigatório em prod independentemente de trust-forwarded-headers: autentica o BFF Next.js
+            // perante o backend e impede que qualquer host da rede interna forje X-Forwarded-For.
+            if (internalProxySecret == null || internalProxySecret.isBlank()
+                    || internalProxySecret.getBytes(StandardCharsets.UTF_8).length < 32) {
                 throw new IllegalStateException(
-                        "[SECURITY FAIL-FAST] INTERNAL_PROXY_SECRET obrigatório (>= 32 bytes) em prod quando trust-forwarded-headers=true.");
+                        "[SECURITY FAIL-FAST] INTERNAL_PROXY_SECRET obrigatório (>= 32 bytes) no perfil prod.");
             }
             if (corsAllowedOrigins == null || corsAllowedOrigins.isBlank()
                     || hasInsecureProdCorsOrigin(corsAllowedOrigins)) {

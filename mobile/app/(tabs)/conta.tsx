@@ -44,8 +44,8 @@ export default function ContaScreen() {
       Alert.alert('Dados inválidos', 'Informe um e-mail válido.');
       return;
     }
-    if (senha.length < 6) {
-      Alert.alert('Dados inválidos', 'A senha deve conter pelo menos 6 caracteres.');
+    if (senha.length < 8) {
+      Alert.alert('Dados inválidos', 'A senha deve conter pelo menos 8 caracteres.');
       return;
     }
     if (mode === 'register' && nome.trim().length < 2) {
@@ -192,7 +192,7 @@ export default function ContaScreen() {
               value={senha}
               onChangeText={setSenha}
               secureTextEntry
-              placeholder="Mínimo 6 caracteres"
+              placeholder="Mínimo 8 caracteres"
               placeholderTextColor={colors.textSubtle}
               style={styles.input}
             />
