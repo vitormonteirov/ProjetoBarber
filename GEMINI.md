@@ -19,7 +19,7 @@
 ### Backend (`backend/pom.xml`, `backend/Dockerfile`, `.mvn/wrapper/maven-wrapper.properties`)
 | Componente | Versão Atual | Observações |
 | :--- | :--- | :--- |
-| **Java (JDK/JRE)** | `21` (`eclipse-temurin:21.0.6_7-*-alpine`) | Virtual Threads habilitadas (`spring.threads.virtual.enabled=true`), `exec` PID 1 e `app.jar` somente leitura |
+| **Java (JDK/JRE)** | `21` (`eclipse-temurin:21.0.13.1_2-*-alpine`) | Virtual Threads habilitadas (`spring.threads.virtual.enabled=true`), `exec` PID 1 e `app.jar` somente leitura |
 | **Spring Boot** | `4.1.1` | Não fazer downgrade sem necessidade; resolvido via Maven Central |
 | **Apache Maven (Wrapper)** | `3.9.16` (`wrapperVersion=3.3.4`) | `distributionType=only-script` — usar `./mvnw` / `.\mvnw.cmd` |
 | **Apache Tomcat** | `11.0.26` | Overridden via `<tomcat.version>`; `server.forward-headers-strategy=none` |
@@ -33,7 +33,7 @@
 ### Web (`web/package.json`, `web/Dockerfile`)
 | Componente | Versão Atual | Observações |
 | :--- | :--- | :--- |
-| **Node.js (Docker)** | `22.14.0-alpine` | Multi-stage build com `output: 'standalone'`, usuário não-root, `/app` somente leitura e healthcheck em `/api/health` |
+| **Node.js (Docker)** | `22.23.5-alpine` | Multi-stage build com `output: 'standalone'`, usuário não-root, `/app` somente leitura e healthcheck em `/api/health` |
 | **Next.js** | `^15.1.0` | App Router + Route Handler proxy endurecido em `web/src/app/api/[...path]/route.ts` |
 | **React / React DOM** | `^19.0.0` | Tipos `@types/react` e `@types/react-dom` `^19.0.0` |
 | **TypeScript** | `^5.7.2` | `strict: true`, path alias `@/*` e `@shared/*` (`../shared/*`) |

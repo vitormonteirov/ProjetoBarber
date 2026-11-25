@@ -92,3 +92,5 @@ backups/
 !docs/**/*.md
 
 
+# Configuração local de MCP da IDE (IntelliJ)
+.mcp.json
