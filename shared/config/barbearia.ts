@@ -15,7 +15,7 @@ export const BARBEARIA = {
     cidade: 'Paulista',
     uf: 'PE',
     /** Exibido somente quando preenchido. */
-    cep: '54435-000' as string | null,
+    cep: '53435-000' as string | null,
   },
   /** Somente dígitos, com DDI 55. */
   telefone: '5581984418865',
