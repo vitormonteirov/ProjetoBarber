@@ -35,6 +35,12 @@ export const authApi = {
       method: 'POST',
       timeoutMs: 4000,
     }),
+
+  excluirConta: (senha: string) =>
+    apiRequest<void>('/auth/excluir-conta', {
+      method: 'POST',
+      body: { senha },
+    }),
 };
 
 export const catalogoApi = {

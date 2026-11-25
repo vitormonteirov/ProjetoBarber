@@ -20,6 +20,7 @@ import {
 } from '@shared/utils/formatters';
 import { agendamentoApi } from '@/lib/api/endpoints';
 import { RoleGuard } from '@/features/auth/RoleGuard';
+import { ExcluirContaSection } from '@/features/auth/ExcluirContaSection';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState, LoadingCards } from '@/components/ui/StateFeedback';
@@ -319,6 +320,8 @@ export default function MeusAgendamentosPage() {
             </div>
           )}
         </Dialog>
+
+        <ExcluirContaSection />
       </div>
     </RoleGuard>
   );

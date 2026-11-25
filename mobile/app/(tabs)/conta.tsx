@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { LogOut, Server, ShieldCheck, User } from 'lucide-react-native';
+import { LogOut, Server, ShieldCheck, Trash2, User } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, radius, spacing, typography } from '@shared/theme/tokens';
 import { getApiBaseUrl, setCustomApiBaseUrl } from '@/lib/api/config';
@@ -22,7 +22,7 @@ type AuthMode = 'login' | 'register';
 export default function ContaScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { user, login, registrar, logout } = useAuth();
+  const { user, login, registrar, logout, excluirConta } = useAuth();
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [nome, setNome] = useState('');
@@ -30,6 +30,10 @@ export default function ContaScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const [showExcluirConta, setShowExcluirConta] = useState(false);
+  const [senhaExclusao, setSenhaExclusao] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
 
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [apiUrlInput, setApiUrlInput] = useState(() => getApiBaseUrl());
@@ -77,6 +81,38 @@ export default function ContaScreen() {
       );
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function confirmarExclusaoConta() {
+    if (!senhaExclusao) {
+      Alert.alert('Senha obrigatória', 'Informe sua senha atual para confirmar.');
+      return;
+    }
+    Alert.alert(
+      'Excluir conta definitivamente?',
+      'Seus dados pessoais serão removidos e seus próximos horários cancelados. Esta ação não pode ser desfeita.',
+      [
+        { text: 'Voltar', style: 'cancel' },
+        { text: 'Excluir', style: 'destructive', onPress: () => void handleExcluirConta() },
+      ],
+    );
+  }
+
+  async function handleExcluirConta() {
+    setExcluindo(true);
+    try {
+      await excluirConta(senhaExclusao);
+      setSenhaExclusao('');
+      setShowExcluirConta(false);
+      Alert.alert('Conta excluída', 'Sua conta foi excluída e seus dados pessoais foram anonimizados.');
+    } catch (err) {
+      Alert.alert(
+        'Não foi possível excluir a conta',
+        err instanceof Error ? err.message : 'Tente novamente.',
+      );
+    } finally {
+      setExcluindo(false);
     }
   }
 
@@ -135,6 +171,49 @@ export default function ContaScreen() {
               onPress={() => void logout()}
               style={{ marginTop: spacing.lg }}
             />
+
+            {/* Autoexclusão de conta (LGPD / exigência App Store e Google Play) — apenas clientes */}
+            {user.role === 'ROLE_CLIENTE' && (
+              <View style={styles.dangerZone}>
+                <Pressable
+                  onPress={() => setShowExcluirConta((prev) => !prev)}
+                  style={styles.serverToggle}
+                  accessibilityRole="button"
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Trash2 size={16} color={colors.danger} />
+                    <Text style={styles.dangerTitle}>Excluir minha conta</Text>
+                  </View>
+                  <Text style={styles.serverLink}>{showExcluirConta ? 'Ocultar' : 'Abrir'}</Text>
+                </Pressable>
+
+                {showExcluirConta && (
+                  <View style={{ marginTop: spacing.sm }}>
+                    <Text style={styles.infoBannerText}>
+                      Seus dados pessoais (nome, e-mail e telefone) serão removidos de forma definitiva e
+                      seus próximos horários serão cancelados.
+                    </Text>
+                    <Text style={[styles.label, { marginTop: spacing.md }]}>Senha atual</Text>
+                    <TextInput
+                      value={senhaExclusao}
+                      onChangeText={setSenhaExclusao}
+                      secureTextEntry
+                      autoCapitalize="none"
+                      maxLength={72}
+                      placeholder="Confirme sua senha"
+                      placeholderTextColor={colors.textSubtle}
+                      style={styles.input}
+                    />
+                    <AppButton
+                      title="Excluir definitivamente"
+                      variant="danger"
+                      loading={excluindo}
+                      onPress={confirmarExclusaoConta}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
           </View>
         ) : (
           <View style={styles.card}>
@@ -348,4 +427,11 @@ const styles = StyleSheet.create({
   serverTitle: { color: colors.textMain, fontSize: typography.sizes.sm, fontWeight: '700' },
   serverLink: { color: colors.accentTextOnDark, fontSize: typography.sizes.xs, fontWeight: '700' },
   serverCurrent: { color: colors.textSubtle, fontSize: typography.sizes.xs },
+  dangerZone: {
+    marginTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle,
+    paddingTop: spacing.md,
+  },
+  dangerTitle: { color: colors.danger, fontSize: typography.sizes.sm, fontWeight: '700' },
 });
