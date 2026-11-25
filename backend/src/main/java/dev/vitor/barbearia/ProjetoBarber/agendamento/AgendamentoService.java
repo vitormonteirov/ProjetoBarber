@@ -19,6 +19,7 @@ import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepositor
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoModel;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -54,6 +55,17 @@ public class AgendamentoService {
     public static final int MAX_SERVICOS_POR_AGENDAMENTO = 10;
     private static final int MAX_IDS_BRUTOS_REQUISICAO = 50;
     private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
+    private static final int GRADE_HORARIOS_MINUTOS = 30;
+
+    /**
+     * Limites antiabuso aplicados somente ao autoagendamento do cliente (não ao balcão do Barbeiro/Gestor),
+     * para impedir que poucas contas ocupem a agenda futura inteira.
+     */
+    @Value("${app.agendamento.max-futuros-por-cliente:2}")
+    private int maxAgendamentosFuturosPorCliente = 2;
+
+    @Value("${app.agendamento.janela-maxima-dias:45}")
+    private int janelaMaximaDias = 45;
 
     private final AgendamentoRepository agendamentoRepository;
     private final ClienteService clienteService;
@@ -232,6 +244,7 @@ public class AgendamentoService {
             if (Boolean.FALSE.equals(cliente.getAtivo())) {
                 throw new BusinessRuleException("Não é possível agendar para um cliente inativo.");
             }
+            validarJanelaEGradeAutoagendamento(dto.dataHora());
         } else if (dto.clienteId() != null) {
             cliente = clienteService.buscarPorId(dto.clienteId())
                     .orElseThrow(() -> new ResourceNotFoundException("Cliente não encontrado com ID: " + dto.clienteId()));
@@ -301,6 +314,18 @@ public class AgendamentoService {
             if (clienteJaAgendadoHoje) {
                 throw new ConflictException("Cliente já possui um agendamento marcado para este dia com este barbeiro.");
             }
+
+            // Regra 1.1 (antiabuso): limite de agendamentos futuros em aberto no autoagendamento do cliente
+            if (!podeAgendarSemConta) {
+                long futurosEmAberto = agendamentoRepository.countByClienteIdAndStatusAndDataHoraAfter(
+                        cliente.getId(), StatusAgendamento.AGENDADO, agoraBrasilia());
+                if (futurosEmAberto >= maxAgendamentosFuturosPorCliente) {
+                    throw new ConflictException(String.format(
+                            "Você já possui %d agendamento(s) futuro(s) em aberto (máximo de %d). "
+                                    + "Conclua ou cancele um deles para agendar novamente.",
+                            futurosEmAberto, maxAgendamentosFuturosPorCliente));
+                }
+            }
         }
 
         // Regra 2: Barbeiro não pode ter agendamentos conflitantes no intervalo (Double Booking prevention)
@@ -330,6 +355,23 @@ public class AgendamentoService {
         AgendamentoModel salvo = agendamentoRepository.save(agendamento);
         eventPublisher.publishEvent(criarEventoCriacao(salvo));
         return salvo;
+    }
+
+    /**
+     * Antiabuso do autoagendamento: impede reservas muito distantes (ocupação especulativa da agenda)
+     * e horários fora da grade de 30 minutos (fragmentação da agenda, ex.: 10:07).
+     */
+    private void validarJanelaEGradeAutoagendamento(LocalDateTime dataHora) {
+        LocalDateTime limite = agoraBrasilia().plusDays(janelaMaximaDias);
+        if (dataHora.isAfter(limite)) {
+            throw new BusinessRuleException(
+                    "Agendamentos podem ser feitos com até " + janelaMaximaDias + " dias de antecedência.");
+        }
+        if (dataHora.getMinute() % GRADE_HORARIOS_MINUTOS != 0) {
+            throw new BusinessRuleException(
+                    "Horário inválido: escolha um dos horários disponíveis (intervalos de "
+                            + GRADE_HORARIOS_MINUTOS + " minutos).");
+        }
     }
 
     private String resolverChaveIdempotenciaEscopada(String emailNormalizado, String idempotencyKeyHeader) {

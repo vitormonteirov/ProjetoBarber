@@ -24,6 +24,8 @@ import {
   formatTimeBR,
   getTodayIsoLocal,
   getTomorrowIsoLocal,
+  getIsoLocalDaysAhead,
+  JANELA_MAXIMA_AGENDAMENTO_DIAS,
 } from '@shared/utils/formatters';
 import { agendamentoApi, catalogoApi } from '@/lib/api/endpoints';
 import { useAuth } from '@/features/auth/auth-context';
@@ -216,6 +218,7 @@ export function BookingWizard({
 
   const todayIso = getTodayIsoLocal();
   const tomorrowIso = getTomorrowIsoLocal();
+  const maxDateIso = getIsoLocalDaysAhead(JANELA_MAXIMA_AGENDAMENTO_DIAS);
 
   const canGoStep2 = selectedServicos.length > 0;
   const canGoStep3 = canGoStep2 && Boolean(selectedBarbeiro);
@@ -520,6 +523,7 @@ export function BookingWizard({
                     id="booking-date"
                     type="date"
                     min={todayIso}
+                    max={maxDateIso}
                     value={selectedDateIso}
                     onChange={(e) => e.target.value && handleChangeDate(e.target.value)}
                     className="min-h-[44px] rounded-[10px] border border-slate-700 bg-[#141C2E] px-3.5 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"

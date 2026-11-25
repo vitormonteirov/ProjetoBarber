@@ -110,6 +110,9 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
 
     long countByClienteIdAndStatus(Long clienteId, StatusAgendamento status);
 
+    /** Quantidade de agendamentos de um cliente em um status a partir de um instante (limite antiabuso). */
+    long countByClienteIdAndStatusAndDataHoraAfter(Long clienteId, StatusAgendamento status, LocalDateTime referencia);
+
     /** [clienteId, totalStatus] */
     @Query("""
             SELECT a.cliente.id, COUNT(a)
