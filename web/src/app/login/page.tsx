@@ -30,6 +30,13 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+
+    const telefoneDigitos = telefone.replace(/\D/g, '');
+    if (mode === 'register' && telefoneDigitos.length < 10) {
+      setErrorMsg('Informe um telefone/WhatsApp válido com DDD (ex.: 11 99999-8888).');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -40,7 +47,7 @@ export default function LoginPage() {
               nome: nome.trim(),
               email: email.trim(),
               senha,
-              telefone: telefone.replace(/\D/g, '') || undefined,
+              telefone: telefoneDigitos,
             });
 
       router.replace(getDefaultRouteForRole(loggedUser.role));

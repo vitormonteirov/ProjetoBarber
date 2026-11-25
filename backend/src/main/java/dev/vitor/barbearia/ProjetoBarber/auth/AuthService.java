@@ -51,11 +51,11 @@ public class AuthService {
 
         UsuarioModel salvo = usuarioRepository.save(usuario);
 
-        // Sincroniza entidade ClienteModel
-        String telefone = (dto.telefone() != null && !dto.telefone().isBlank())
-                ? dto.telefone().trim()
-                : "11999999999";
-        clienteService.criar(new ClienteDTO(dto.nome().trim(), telefone, emailNormalizado));
+        // Sincroniza entidade ClienteModel (telefone obrigatório e real; nunca gravar dado fictício — LGPD art. 6º, V)
+        if (dto.telefone() == null || dto.telefone().isBlank()) {
+            throw new BusinessRuleException("O telefone (WhatsApp) é obrigatório.");
+        }
+        clienteService.criar(new ClienteDTO(dto.nome().trim(), dto.telefone().trim(), emailNormalizado));
 
         String token = tokenService.gerarToken(salvo);
         return new LoginResponseDTO(token, salvo.getId(), salvo.getNome(), salvo.getEmail(), salvo.getRole());

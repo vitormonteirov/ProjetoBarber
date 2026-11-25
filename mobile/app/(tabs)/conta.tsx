@@ -69,6 +69,11 @@ export default function ContaScreen() {
       Alert.alert('Dados inválidos', 'Informe seu nome completo.');
       return;
     }
+    const telefoneDigitos = telefone.replace(/\D/g, '');
+    if (mode === 'register' && telefoneDigitos.length < 10) {
+      Alert.alert('Dados inválidos', 'Informe um telefone/WhatsApp válido com DDD (ex.: 11 99999-8888).');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -79,7 +84,7 @@ export default function ContaScreen() {
               nome: nome.trim(),
               email: trimmedEmail,
               senha,
-              telefone: telefone.replace(/\D/g, '') || undefined,
+              telefone: telefoneDigitos,
             });
 
       if (logged.role === 'ROLE_BARBEIRO' || logged.role === 'ROLE_GESTOR') {
