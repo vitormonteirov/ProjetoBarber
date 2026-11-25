@@ -77,6 +77,7 @@ ProjetoBarber/
    docker compose up -d --build
    ```
    *(Para desenvolvimento local sem domínio TLS, use o override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.)*
+   *(Com SMTP configurado, inclua o override que libera a saída do backend para o provedor de e-mail: `docker compose -f docker-compose.yml -f docker-compose.mail.yml up -d --build`.)*
 
 ### 5. Backup e Restauração do PostgreSQL (VPS)
 O script [`scripts/backup-postgres.sh`](scripts/backup-postgres.sh) gera dumps comprimidos e verificados (`gzip -t` + `sha256sum`) em `/var/backups/projetobarber` (fora do repositório), com retenção de **14 dias** e suporte opcional a criptografia `age` (`BACKUP_AGE_RECIPIENT`):

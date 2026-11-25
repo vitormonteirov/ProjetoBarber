@@ -13,7 +13,7 @@ services:
       web:
         condition: service_healthy
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no arquivo .env (ex.: tenoriosbarber.com.br)}
+      APP_DOMAIN: "${APP_DOMAIN:?Defina APP_DOMAIN no arquivo .env (ex.: tenoriosbarber.com.br)}"
       ACME_EMAIL: ${ACME_EMAIL:-admin@tenoriosbarber.com.br}
       TZ: America/Sao_Paulo
     ports:

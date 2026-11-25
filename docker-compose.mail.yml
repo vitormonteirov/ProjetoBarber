@@ -1,0 +1,22 @@
+# ==============================================================================
+# Override OPCIONAL: libera saída de rede do backend para o provedor SMTP.
+#
+# No docker-compose.yml o backend fica apenas em redes internas (app_net/db_net com
+# internal: true), sem acesso à internet — então o e-mail do "Esqueci minha senha"
+# não sairia. Use este arquivo somente quando SMTP_HOST estiver definido no .env:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.mail.yml up -d --build
+#
+# Recomendado: restringir no firewall da VPS a saída dos containers apenas à porta
+# SMTP do provedor (ex.: 587/tcp).
+# ==============================================================================
+services:
+  backend:
+    networks:
+      - app_net
+      - db_net
+      - egress_net
+
+networks:
+  egress_net:
+    driver: bridge
