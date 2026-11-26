@@ -30,7 +30,15 @@ public class TokenService {
     /**
      * @param authTime instante do login original (para tokens legados sem a claim, usa o {@code iat}).
      */
-    public record TokenPayload(String email, int tokenVersion, Instant authTime) {}
+    public record TokenPayload(String email, int tokenVersion, Instant authTime, String jti, Instant expiresAt) {
+        public TokenPayload(String email, int tokenVersion, Instant authTime) {
+            this(email, tokenVersion, authTime, null, null);
+        }
+    }
+
+    /** Atributos de request com o jti e a expiração do token atual (usados na rotação do refresh). */
+    public static final String REQUEST_ATTR_JTI = "dev.vitor.barbearia.ProjetoBarber.security.TokenService.jti";
+    public static final String REQUEST_ATTR_EXPIRES_AT = "dev.vitor.barbearia.ProjetoBarber.security.TokenService.expiresAt";
 
     private final SecretKey signingKey;
     private final String issuer;
@@ -102,6 +110,8 @@ public class TokenService {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(signingKey)
+                    // Valida exp/iat com o mesmo Clock injetado usado na emissão (testes determinísticos)
+                    .clock(() -> Date.from(Instant.now(clock)))
                     .requireIssuer(issuer)
                     .build()
                     .parseSignedClaims(token)
@@ -116,7 +126,8 @@ public class TokenService {
             Instant authTime = authTimeClaim != null
                     ? Instant.ofEpochSecond(authTimeClaim.longValue())
                     : (claims.getIssuedAt() != null ? claims.getIssuedAt().toInstant() : Instant.now(clock));
-            return new TokenPayload(subject, tokenVersion, authTime);
+            Instant expiresAt = claims.getExpiration() != null ? claims.getExpiration().toInstant() : null;
+            return new TokenPayload(subject, tokenVersion, authTime, claims.getId(), expiresAt);
         } catch (Exception e) {
             return null;
         }
