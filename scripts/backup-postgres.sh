@@ -43,7 +43,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p -m 700 "${BACKUP_DIR}"
+mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
 
 # Impede duas execuções simultâneas (cron sobreposto ou execução manual durante o cron).

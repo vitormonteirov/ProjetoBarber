@@ -26,14 +26,16 @@ public interface ClienteRepository extends JpaRepository<ClienteModel, Long> {
      * Busca paginada por trecho de nome, e-mail ou telefone (o balcão encontra qualquer cliente em vez
      * de ficar limitado aos primeiros 100). {@code padrao} já vem em minúsculas, com curingas escapados
      * e envolto em '%'. {@code digitos} é o padrão só com números do telefone (sem dígitos no termo,
-     * recebe um valor sem números que nunca casa).
+     * recebe um valor sem números que nunca casa). O telefone é normalizado com REPLACE
+     * (e não FUNCTION(regexp_replace)): o Hibernate 7 tipa FUNCTION como Object e recusa o LIKE.
      */
     @Query("""
             SELECT c FROM ClienteModel c
             WHERE (:apenasAtivos = false OR c.ativo = true)
               AND (LOWER(c.nome) LIKE :padrao ESCAPE '\\'
                    OR LOWER(c.email) LIKE :padrao ESCAPE '\\'
-                   OR FUNCTION('regexp_replace', c.telefone, '[^0-9]', '', 'g') LIKE :digitos)
+                   OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
+                          c.telefone, '(', ''), ')', ''), '-', ''), ' ', ''), '+', ''), '.', '') LIKE :digitos)
             """)
     Page<ClienteModel> buscar(
             @Param("padrao") String padrao,
