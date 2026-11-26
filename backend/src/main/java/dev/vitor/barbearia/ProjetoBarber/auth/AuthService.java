@@ -4,23 +4,29 @@ import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteDTO;
 import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
+import dev.vitor.barbearia.ProjetoBarber.security.LoginAttemptService;
+import dev.vitor.barbearia.ProjetoBarber.security.SenhaPolicyValidator;
 import dev.vitor.barbearia.ProjetoBarber.security.TokenService;
 import dev.vitor.barbearia.ProjetoBarber.usuario.Role;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioModel;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.function.Supplier;
 
 @Service
-@RequiredArgsConstructor
 public class AuthService {
 
     private final UsuarioRepository usuarioRepository;
@@ -28,34 +34,73 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final TokenService tokenService;
     private final ClienteService clienteService;
+    private final LoginAttemptService loginAttemptService;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
+    @Autowired
+    public AuthService(
+            UsuarioRepository usuarioRepository,
+            PasswordEncoder passwordEncoder,
+            AuthenticationManager authenticationManager,
+            TokenService tokenService,
+            ClienteService clienteService,
+            LoginAttemptService loginAttemptService,
+            TransactionTemplate transactionTemplate) {
+        this.usuarioRepository = usuarioRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.authenticationManager = authenticationManager;
+        this.tokenService = tokenService;
+        this.clienteService = clienteService;
+        this.loginAttemptService = loginAttemptService;
+        this.transactionTemplate = transactionTemplate;
+    }
+
+    public AuthService(
+            UsuarioRepository usuarioRepository,
+            PasswordEncoder passwordEncoder,
+            AuthenticationManager authenticationManager,
+            TokenService tokenService,
+            ClienteService clienteService) {
+        this(usuarioRepository, passwordEncoder, authenticationManager, tokenService, clienteService, null, null);
+    }
+
     public LoginResponseDTO registrar(RegistroDTO dto) {
         String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
         if (emailNormalizado == null) {
             throw new BusinessRuleException("E-mail inválido.");
         }
-        if (usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
-            throw new ConflictException("Já existe um usuário cadastrado com este e-mail.");
-        }
-
-        // Regra de Segurança: Todo usuário que se cadastra publicamente é estritamente ROLE_CLIENTE por padrão
-        UsuarioModel usuario = UsuarioModel.builder()
-                .nome(dto.nome().trim())
-                .email(emailNormalizado)
-                .senha(passwordEncoder.encode(dto.senha()))
-                .role(Role.ROLE_CLIENTE)
-                .ativo(true)
-                .tokenVersion(0)
-                .build();
-
-        UsuarioModel salvo = usuarioRepository.save(usuario);
-
         // Sincroniza entidade ClienteModel (telefone obrigatório e real; nunca gravar dado fictício — LGPD art. 6º, V)
         if (dto.telefone() == null || dto.telefone().isBlank()) {
             throw new BusinessRuleException("O telefone (WhatsApp) é obrigatório.");
         }
-        clienteService.criar(new ClienteDTO(dto.nome().trim(), dto.telefone().trim(), emailNormalizado));
+        SenhaPolicyValidator.validar(dto.senha());
+
+        if (usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
+            throw new ConflictException("Já existe um usuário cadastrado com este e-mail.");
+        }
+
+        // BCrypt fora da transação SQL para não reter conexão do pool HikariCP durante trabalho de CPU
+        String senhaHash = passwordEncoder.encode(dto.senha());
+
+        UsuarioModel salvo = executeInTransaction(() -> {
+            if (usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
+                throw new ConflictException("Já existe um usuário cadastrado com este e-mail.");
+            }
+
+            // Regra de Segurança: Todo usuário que se cadastra publicamente é estritamente ROLE_CLIENTE por padrão
+            UsuarioModel usuario = UsuarioModel.builder()
+                    .nome(dto.nome().trim())
+                    .email(emailNormalizado)
+                    .senha(senhaHash)
+                    .role(Role.ROLE_CLIENTE)
+                    .ativo(true)
+                    .tokenVersion(0)
+                    .build();
+
+            UsuarioModel criado = usuarioRepository.save(usuario);
+            clienteService.criar(new ClienteDTO(dto.nome().trim(), dto.telefone().trim(), emailNormalizado));
+            return criado;
+        });
 
         String token = tokenService.gerarToken(salvo);
         return new LoginResponseDTO(token, salvo.getId(), salvo.getNome(), salvo.getEmail(), salvo.getRole());
@@ -63,8 +108,24 @@ public class AuthService {
 
     public LoginResponseDTO login(LoginDTO dto) {
         String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
+        if (loginAttemptService != null) {
+            loginAttemptService.verificarNaoBloqueado(emailNormalizado);
+        }
+
         var authToken = new UsernamePasswordAuthenticationToken(emailNormalizado, dto.senha());
-        var authentication = authenticationManager.authenticate(authToken);
+        final org.springframework.security.core.Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(authToken);
+        } catch (AuthenticationException ex) {
+            if (loginAttemptService != null) {
+                loginAttemptService.registrarFalha(emailNormalizado);
+            }
+            throw ex;
+        }
+
+        if (loginAttemptService != null) {
+            loginAttemptService.registrarSucesso(emailNormalizado);
+        }
 
         UsuarioModel usuario = (UsuarioModel) authentication.getPrincipal();
         String token = tokenService.gerarToken(usuario);
@@ -84,25 +145,37 @@ public class AuthService {
         }
         String emailNormalizado = SecurityUtils.normalizeEmail(email);
         UsuarioModel usuario = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
-                .orElseThrow(() -> new dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException("Usuário não encontrado."));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
         if (Boolean.FALSE.equals(usuario.getAtivo())) {
-            throw new org.springframework.security.access.AccessDeniedException("Sua conta está desativada.");
+            throw new AccessDeniedException("Sua conta está desativada.");
         }
         String novoToken = tokenService.gerarToken(usuario, authTimeOriginal);
         return new LoginResponseDTO(novoToken, usuario.getId(), usuario.getNome(), usuario.getEmail(), usuario.getRole());
     }
 
-    @Transactional
     public void alterarSenha(String email, AlterarSenhaDTO dto) {
+        SenhaPolicyValidator.validar(dto.novaSenha());
+        if (dto.novaSenha().equals(dto.senhaAtual())) {
+            throw new BusinessRuleException("A nova senha deve ser diferente da senha atual.");
+        }
+
         String emailNormalizado = SecurityUtils.normalizeEmail(email);
-        UsuarioModel usuario = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
-                .orElseThrow(() -> new dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException("Usuário não encontrado."));
-        if (!passwordEncoder.matches(dto.senhaAtual(), usuario.getSenha())) {
+        UsuarioModel usuarioAtual = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+
+        // Validação e hash BCrypt executam fora da transação de escrita no banco
+        if (!passwordEncoder.matches(dto.senhaAtual(), usuarioAtual.getSenha())) {
             throw new BusinessRuleException("A senha atual informada está incorreta.");
         }
-        usuario.setSenha(passwordEncoder.encode(dto.novaSenha()));
-        usuario.incrementarTokenVersion();
-        usuarioRepository.save(usuario);
+        String novaSenhaHash = passwordEncoder.encode(dto.novaSenha());
+
+        executeInTransactionWithoutResult(() -> {
+            UsuarioModel usuario = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
+                    .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+            usuario.setSenha(novaSenhaHash);
+            usuario.incrementarTokenVersion();
+            usuarioRepository.save(usuario);
+        });
     }
 
     @Transactional
@@ -112,5 +185,20 @@ public class AuthService {
             usuario.incrementarTokenVersion();
             usuarioRepository.save(usuario);
         });
+    }
+
+    private <T> T executeInTransaction(Supplier<T> action) {
+        if (transactionTemplate == null) {
+            return action.get();
+        }
+        return transactionTemplate.execute(status -> action.get());
+    }
+
+    private void executeInTransactionWithoutResult(Runnable action) {
+        if (transactionTemplate == null) {
+            action.run();
+            return;
+        }
+        transactionTemplate.executeWithoutResult(status -> action.run());
     }
 }

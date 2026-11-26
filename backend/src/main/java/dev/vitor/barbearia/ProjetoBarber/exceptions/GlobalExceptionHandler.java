@@ -115,6 +115,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers,
             HttpStatusCode status,
             WebRequest request) {
+        // Corpo chunked (sem Content-Length) acima do limite: o Jackson lê o stream dentro do
+        // Spring MVC e a PayloadTooLargeException chega embrulhada. Preserva o contrato 413.
+        if (contemPayloadTooLarge(ex)) {
+            return createResponseEntity(buildPayloadTooLargeProblem(), headers, HttpStatus.CONTENT_TOO_LARGE, request);
+        }
         ProblemDetail problem = buildMalformedRequestProblem();
         return createResponseEntity(problem, headers, HttpStatus.BAD_REQUEST, request);
     }
@@ -187,6 +192,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return createResponseEntity(problem, headers, HttpStatus.NOT_FOUND, request);
     }
 
+    @ExceptionHandler(PayloadTooLargeException.class)
+    public ProblemDetail handlePayloadTooLarge(PayloadTooLargeException ex) {
+        return buildPayloadTooLargeProblem();
+    }
+
     @ExceptionHandler(BindException.class)
     public ProblemDetail handleBindException(BindException ex) {
         return buildBindingValidationProblem(ex.getBindingResult());
@@ -234,6 +244,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ConflictException.class)
     public ProblemDetail handleConflictException(ConflictException ex) {
+        io.micrometer.core.instrument.Metrics.counter("barber.conflitos").increment();
         return buildProblem(
                 HttpStatus.CONFLICT,
                 "Conflito de Estado ou Recurso",
@@ -296,6 +307,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 msg);
     }
 
+    @ExceptionHandler(org.springframework.security.authentication.LockedException.class)
+    public ProblemDetail handleLockedException(org.springframework.security.authentication.LockedException ex) {
+        String msg = ex.getMessage() != null && !ex.getMessage().isBlank()
+                ? ex.getMessage()
+                : "Conta temporariamente bloqueada devido a múltiplas tentativas inválidas. Tente novamente em alguns minutos.";
+        return buildProblem(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "Conta Temporariamente Bloqueada",
+                "https://barber.dev/errors/account-locked",
+                msg,
+                msg);
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException ex) {
         String msg = "Credenciais inválidas: verifique seu e-mail e senha.";
@@ -322,6 +346,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleGenericException(Exception ex, HttpServletRequest request) {
+        if (contemPayloadTooLarge(ex)) {
+            return buildPayloadTooLargeProblem();
+        }
         log.error("[INTERNAL SERVER ERROR] Exceção não tratada em {} {}: {}",
                 request != null ? request.getMethod() : "UNKNOWN",
                 request != null ? request.getRequestURI() : "UNKNOWN",
@@ -331,6 +358,31 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Erro Interno no Servidor",
                 "https://barber.dev/errors/internal-server-error",
+                msg,
+                msg);
+    }
+
+    private static boolean contemPayloadTooLarge(Throwable ex) {
+        Throwable cause = ex;
+        int depth = 0;
+        while (cause != null && depth++ < 16) {
+            if (cause instanceof PayloadTooLargeException) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+            cause = cause.getCause();
+        }
+        return false;
+    }
+
+    private ProblemDetail buildPayloadTooLargeProblem() {
+        String msg = "O corpo da requisição excede o limite máximo permitido.";
+        return buildProblem(
+                HttpStatus.CONTENT_TOO_LARGE,
+                "Payload Muito Grande",
+                "https://barber.dev/errors/payload-too-large",
                 msg,
                 msg);
     }

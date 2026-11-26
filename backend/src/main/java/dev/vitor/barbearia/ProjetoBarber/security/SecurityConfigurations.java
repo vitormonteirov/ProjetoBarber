@@ -1,9 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.security;
 
-import dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -12,7 +10,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -33,9 +30,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -47,6 +41,7 @@ public class SecurityConfigurations {
     private final SecurityFilter securityFilter;
     private final UsuarioRepository usuarioRepository;
     private final Environment environment;
+    private final ProblemDetailResponseWriter problemWriter;
 
     @Value("${springdoc.swagger-ui.enabled:false}")
     private boolean swaggerUiEnabled;
@@ -62,38 +57,20 @@ public class SecurityConfigurations {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, authException) -> {
-                            response.setStatus(HttpStatus.UNAUTHORIZED.value());
-                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-                            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                            String detail = "Autenticação obrigatória ou token inválido/expirado.";
-                            String corrId = MDC.get(CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
-                            String corrField = corrId != null ? ",\"correlationId\":\"" + corrId + "\"" : "";
-                            response.getWriter().write(String.format(
-                                    "{\"type\":\"https://barber.dev/errors/unauthorized\","
-                                            + "\"title\":\"Não Autenticado\","
-                                            + "\"status\":401,"
-                                            + "\"detail\":\"%s\","
-                                            + "\"message\":\"%s\","
-                                            + "\"timestamp\":\"%s\"%s}",
-                                    detail, detail, Instant.now().toString(), corrField));
-                        })
-                        .accessDeniedHandler((request, response, accessDeniedException) -> {
-                            response.setStatus(HttpStatus.FORBIDDEN.value());
-                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-                            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                            String detail = "Acesso negado: você não possui permissão para realizar esta operação.";
-                            String corrId = MDC.get(CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
-                            String corrField = corrId != null ? ",\"correlationId\":\"" + corrId + "\"" : "";
-                            response.getWriter().write(String.format(
-                                    "{\"type\":\"https://barber.dev/errors/access-denied\","
-                                            + "\"title\":\"Acesso Negado\","
-                                            + "\"status\":403,"
-                                            + "\"detail\":\"%s\","
-                                            + "\"message\":\"%s\","
-                                            + "\"timestamp\":\"%s\"%s}",
-                                    detail, detail, Instant.now().toString(), corrField));
-                        })
+                        .authenticationEntryPoint((request, response, authException) ->
+                                problemWriter.write(
+                                        response,
+                                        HttpStatus.UNAUTHORIZED,
+                                        "https://barber.dev/errors/unauthorized",
+                                        "Não Autenticado",
+                                        "Autenticação obrigatória ou token inválido/expirado."))
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                problemWriter.write(
+                                        response,
+                                        HttpStatus.FORBIDDEN,
+                                        "https://barber.dev/errors/access-denied",
+                                        "Acesso Negado",
+                                        "Acesso negado: você não possui permissão para realizar esta operação."))
                 )
                 .authorizeHttpRequests(req -> {
                     // Documentação OpenAPI / Swagger UI: desabilitada por padrão fora do perfil dev; se ativada em prod, restrita ao Gestor
@@ -109,6 +86,12 @@ public class SecurityConfigurations {
 
                     // Observabilidade (apenas probes /actuator/health liberados para Docker/Proxy; info e metrics restritos ao Gestor)
                     req.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll();
+                    // Scraping Prometheus: somente a partir das redes internas Docker/loopback (IP TCP real,
+                    // pois forward-headers-strategy=none). Externamente é inalcançável: o Caddy bloqueia
+                    // /actuator/* e o proxy Next.js só encaminha /api/**.
+                    req.requestMatchers(HttpMethod.GET, "/actuator/prometheus").access((authentication, context) ->
+                            new org.springframework.security.authorization.AuthorizationDecision(
+                                    isRedeInterna(context.getRequest().getRemoteAddr())));
                     req.requestMatchers("/actuator/**").hasRole("GESTOR");
 
                     // Autenticação e Registro Públicos
@@ -204,5 +187,9 @@ public class SecurityConfigurations {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    private static boolean isRedeInterna(String remoteAddr) {
+        return remoteAddr != null && RateLimitingFilter.isTrustedProxyIp(remoteAddr);
     }
 }

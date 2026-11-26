@@ -7,7 +7,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -17,7 +16,6 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +60,19 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     @Value("${app.security.ratelimit.proxy-secret:}")
     private String proxySecret;
 
+    private final ProblemDetailResponseWriter problemWriter;
+    private final java.time.Clock clock;
     private final Map<String, WindowCounter> counters = new ConcurrentHashMap<>();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RateLimitingFilter(ProblemDetailResponseWriter problemWriter, java.time.Clock clock) {
+        this.problemWriter = problemWriter != null ? problemWriter : ProblemDetailResponseWriter.createDefault();
+        this.clock = clock != null ? clock : java.time.Clock.systemUTC();
+    }
+
+    public RateLimitingFilter() {
+        this(ProblemDetailResponseWriter.createDefault(), java.time.Clock.systemUTC());
+    }
 
     @Override
     protected void doFilterInternal(
@@ -87,7 +97,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String clientIp = resolveClientIp(request);
         String key = bucketType + ":" + clientIp;
 
-        long now = System.currentTimeMillis();
+        long now = clock.millis();
         if (counters.size() >= MAX_TRACKED_IPS && !counters.containsKey(key)) {
             evictExpiredEntries(now);
             if (counters.size() >= MAX_TRACKED_IPS) {
@@ -110,31 +120,22 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         response.setHeader("X-RateLimit-Remaining", String.valueOf(Math.max(0, limit - currentCount)));
 
         if (currentCount > limit) {
+            io.micrometer.core.instrument.Metrics.counter("barber.ratelimit.bloqueios", "escopo", isAuthRoute ? "auth" : "api").increment();
             log.warn("[RATE LIMIT] Bloqueio 429 para IP {} na rota {} ({}/{} req/min)",
                     clientIp, uri, currentCount, limit);
-            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
-            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
 
             String detail = isAuthRoute
                     ? "Muitas tentativas de autenticação em curto período. Aguarde " + retryAfterSeconds + " segundos antes de tentar novamente."
                     : "Limite de requisições excedido para proteção contra sobrecarga. Tente novamente em " + retryAfterSeconds + " segundos.";
 
-            String correlationId = org.slf4j.MDC.get(
-                    dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
-            String corrField = correlationId != null ? ",\"correlationId\":\"" + correlationId + "\"" : "";
-
-            String body = String.format(
-                    "{\"type\":\"https://barber.dev/errors/too-many-requests\","
-                            + "\"title\":\"Muitas Requisições (Rate Limit)\","
-                            + "\"status\":429,"
-                            + "\"detail\":\"%s\","
-                            + "\"message\":\"%s\","
-                            + "\"retryAfterSeconds\":%d,"
-                            + "\"timestamp\":\"%s\"%s}",
-                    detail, detail, retryAfterSeconds, Instant.now().toString(), corrField);
-            response.getWriter().write(body);
+            problemWriter.write(
+                    response,
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "https://barber.dev/errors/too-many-requests",
+                    "Muitas Requisições (Rate Limit)",
+                    detail,
+                    Map.of("retryAfterSeconds", retryAfterSeconds));
             return;
         }
 
@@ -249,7 +250,8 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
     }
 
-    private static boolean isTrustedProxyIp(String ip) {
+    /** Loopback ou rede privada (RFC 1918, link-local, IPv6 ULA). Reutilizado pelo acesso ao /actuator/prometheus. */
+    static boolean isTrustedProxyIp(String ip) {
         if (!isValidIpLiteral(ip)) {
             return false;
         }
