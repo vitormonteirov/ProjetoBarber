@@ -1,6 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.agendamento;
 
-import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
+import dev.vitor.barbearia.ProjetoBarber.config.TimeConfig;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.event.AgendamentoCanceladoEvent;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.event.AgendamentoCriadoEvent;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
@@ -20,11 +20,17 @@ import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoModel;
 import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoRepository;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoModel;
 import dev.vitor.barbearia.ProjetoBarber.servico.ServicoService;
+import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteResponseDTO;
+import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseDTO;
+import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -51,6 +58,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AgendamentoService {
 
     private static final BigDecimal CEM = new BigDecimal("100");
@@ -85,8 +93,27 @@ public class AgendamentoService {
     private final Clock clock;
     private final ExpedienteService expedienteService;
 
+    /** Mapper sem estado (reaproveitado sem ampliar o construtor do serviço). */
+    private static final dev.vitor.barbearia.ProjetoBarber.cliente.ClienteMapper CLIENTE_MAPPER =
+            new dev.vitor.barbearia.ProjetoBarber.cliente.ClienteMapper();
+
+    private static final Sort ORDEM_DATA_ASC = Sort.by(Sort.Direction.ASC, "dataHora");
+    private static final Sort ORDEM_DATA_DESC = Sort.by(Sort.Direction.DESC, "dataHora");
+
     private LocalDateTime agoraBrasilia() {
-        return LocalDateTime.now(clock != null ? clock : Clock.system(ProjetoBarberApplication.ZONE_BRASILIA));
+        return LocalDateTime.now(clock != null ? clock : Clock.system(TimeConfig.ZONE_BRASILIA));
+    }
+
+    /**
+     * A ordenação vem do Pageable (?sort= validado pelo PageableSortValidator). Sem sort explícito,
+     * aplica a ordem padrão aqui, em vez de ORDER BY fixo na @Query/nome do método (que se sobrepunha
+     * ao sort dinâmico do cliente).
+     */
+    static Pageable comOrdenacaoPadrao(Pageable pageable, Sort padrao) {
+        if (pageable == null || pageable.isUnpaged() || pageable.getSort().isSorted()) {
+            return pageable;
+        }
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), padrao);
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +128,32 @@ public class AgendamentoService {
         return policy.construirResumo(cliente.getId(), cliente.getNome(), concluidos, faltas);
     }
 
+    /**
+     * Exporta dados pessoais do titular autenticado em formato estruturado (LGPD art. 18, II e V).
+     */
+    @Transactional(readOnly = true)
+    public DadosTitularLgpdDTO exportarDadosTitularLgpd(String email) {
+        ClienteModel cliente = clienteService.buscarPorEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("Perfil de cliente não encontrado."));
+
+        ClienteResponseDTO perfil = CLIENTE_MAPPER.toResponseDTO(cliente);
+        FidelidadeClienteDTO fidelidade = obterFidelidadePorEmail(email);
+        List<AgendamentoResponseDTO> agendamentos = agendamentoRepository
+                .findByClienteIdOrderByDataHoraDesc(cliente.getId())
+                .stream()
+                .map(agendamentoMapper::toResponseDTO)
+                .toList();
+        // Visão do titular: sem comissão do barbeiro nem e-mail de quem concluiu (dados de terceiros).
+        List<DadosTitularLgpdDTO.AtendimentoTitularDTO> historico = historicoRepository
+                .findByClienteIdOrderByDataHoraAtendimentoDesc(cliente.getId())
+                .stream()
+                .map(DadosTitularLgpdDTO.AtendimentoTitularDTO::from)
+                .toList();
+
+        Clock effectiveClock = clock != null ? clock : Clock.system(TimeConfig.ZONE_BRASILIA);
+        return new DadosTitularLgpdDTO(Instant.now(effectiveClock), perfil, fidelidade, agendamentos, historico);
+    }
+
     @Transactional(readOnly = true)
     public Page<AgendamentoModel> listarTodos(Pageable pageable) {
         return agendamentoRepository.findAll(pageable);
@@ -108,7 +161,7 @@ public class AgendamentoService {
 
     @Transactional(readOnly = true)
     public Page<AgendamentoModel> listarPorStatus(StatusAgendamento status, Pageable pageable) {
-        return agendamentoRepository.findByStatusOrderByDataHoraAsc(status, pageable);
+        return agendamentoRepository.findPageByStatus(status, comOrdenacaoPadrao(pageable, ORDEM_DATA_ASC));
     }
 
     @Transactional(readOnly = true)
@@ -117,7 +170,7 @@ public class AgendamentoService {
         if (emailNormalizado == null) {
             return Page.empty(pageable);
         }
-        return agendamentoRepository.findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc(emailNormalizado, pageable);
+        return agendamentoRepository.findByBarbeiroEmailIgnoreCase(emailNormalizado, comOrdenacaoPadrao(pageable, ORDEM_DATA_ASC));
     }
 
     @Transactional(readOnly = true)
@@ -126,7 +179,7 @@ public class AgendamentoService {
         if (emailNormalizado == null) {
             return Page.empty(pageable);
         }
-        return agendamentoRepository.findByClienteEmailIgnoreCaseOrderByDataHoraDesc(emailNormalizado, pageable);
+        return agendamentoRepository.findByClienteEmailIgnoreCase(emailNormalizado, comOrdenacaoPadrao(pageable, ORDEM_DATA_DESC));
     }
 
     @Transactional(readOnly = true)
@@ -136,7 +189,7 @@ public class AgendamentoService {
 
     @Transactional(readOnly = true)
     public Page<AgendamentoResponseDTO> listarPorStatusDTO(StatusAgendamento status, Pageable pageable) {
-        return enriquecerPaginaComIndicadores(agendamentoRepository.findByStatusOrderByDataHoraAsc(status, pageable));
+        return enriquecerPaginaComIndicadores(agendamentoRepository.findPageByStatus(status, comOrdenacaoPadrao(pageable, ORDEM_DATA_ASC)));
     }
 
     @Transactional(readOnly = true)
@@ -146,7 +199,7 @@ public class AgendamentoService {
             return Page.empty(pageable);
         }
         return enriquecerPaginaComIndicadores(
-                agendamentoRepository.findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc(emailNormalizado, pageable));
+                agendamentoRepository.findByBarbeiroEmailIgnoreCase(emailNormalizado, comOrdenacaoPadrao(pageable, ORDEM_DATA_ASC)));
     }
 
     @Transactional(readOnly = true)
@@ -156,7 +209,7 @@ public class AgendamentoService {
             return Page.empty(pageable);
         }
         return enriquecerPaginaComIndicadores(
-                agendamentoRepository.findByClienteEmailIgnoreCaseOrderByDataHoraDesc(emailNormalizado, pageable));
+                agendamentoRepository.findByClienteEmailIgnoreCase(emailNormalizado, comOrdenacaoPadrao(pageable, ORDEM_DATA_DESC)));
     }
 
     /**
@@ -173,8 +226,8 @@ public class AgendamentoService {
         }
         PeriodoAgenda periodo = resolverPeriodoAgenda(de, ate);
         Page<AgendamentoModel> page = status != null
-                ? agendamentoRepository.findAgendaBarbeiroNoPeriodoEStatus(emailNormalizado, periodo.inicio(), periodo.fimExclusivo(), status, pageable)
-                : agendamentoRepository.findAgendaBarbeiroNoPeriodo(emailNormalizado, periodo.inicio(), periodo.fimExclusivo(), pageable);
+                ? agendamentoRepository.findAgendaBarbeiroNoPeriodoEStatus(emailNormalizado, periodo.inicio(), periodo.fimExclusivo(), status, comOrdenacaoPadrao(pageable, ORDEM_DATA_ASC))
+                : agendamentoRepository.findAgendaBarbeiroNoPeriodo(emailNormalizado, periodo.inicio(), periodo.fimExclusivo(), comOrdenacaoPadrao(pageable, ORDEM_DATA_ASC));
         return enriquecerPaginaComIndicadores(page);
     }
 
@@ -184,8 +237,8 @@ public class AgendamentoService {
             LocalDate de, LocalDate ate, StatusAgendamento status, Pageable pageable) {
         PeriodoAgenda periodo = resolverPeriodoAgenda(de, ate);
         Page<AgendamentoModel> page = status != null
-                ? agendamentoRepository.findNoPeriodoEStatus(periodo.inicio(), periodo.fimExclusivo(), status, pageable)
-                : agendamentoRepository.findNoPeriodo(periodo.inicio(), periodo.fimExclusivo(), pageable);
+                ? agendamentoRepository.findNoPeriodoEStatus(periodo.inicio(), periodo.fimExclusivo(), status, comOrdenacaoPadrao(pageable, ORDEM_DATA_ASC))
+                : agendamentoRepository.findNoPeriodo(periodo.inicio(), periodo.fimExclusivo(), comOrdenacaoPadrao(pageable, ORDEM_DATA_ASC));
         return enriquecerPaginaComIndicadores(page);
     }
 
@@ -257,13 +310,16 @@ public class AgendamentoService {
             String idempotencyKeyHeader) {
         ClienteModel cliente = null;
 
-        String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
+        String emailNormalizado = SecurityUtils.normalizeEmail(emailSolicitante);
         String idempotencyKeyEscopada = resolverChaveIdempotenciaEscopada(emailNormalizado, idempotencyKeyHeader);
+        String idempotencyPayloadHash = idempotencyKeyEscopada != null
+                ? calcularFingerprintAgendamento(dto, podeAgendarSemConta)
+                : null;
 
         if (idempotencyKeyEscopada != null) {
             Optional<AgendamentoModel> existente = agendamentoRepository.findByIdempotencyKey(idempotencyKeyEscopada);
             if (existente.isPresent()) {
-                return existente.get();
+                return validarIdempotenciaExistente(existente.get(), idempotencyPayloadHash);
             }
         }
 
@@ -281,7 +337,7 @@ public class AgendamentoService {
                         if (dto.clienteId() != null) {
                             ClienteModel porId = clienteService.buscarPorId(dto.clienteId())
                                     .orElseThrow(() -> new ResourceNotFoundException("Cliente não encontrado com ID: " + dto.clienteId()));
-                            String emailCliente = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(porId.getEmail());
+                            String emailCliente = SecurityUtils.normalizeEmail(porId.getEmail());
                             if (emailCliente == null || !emailCliente.equals(emailNormalizado)) {
                                 throw new org.springframework.security.access.AccessDeniedException(
                                         "Acesso negado: você só pode criar agendamentos para a sua própria conta.");
@@ -322,7 +378,7 @@ public class AgendamentoService {
         if (idempotencyKeyEscopada != null) {
             Optional<AgendamentoModel> existenteAposLock = agendamentoRepository.findByIdempotencyKey(idempotencyKeyEscopada);
             if (existenteAposLock.isPresent()) {
-                return existenteAposLock.get();
+                return validarIdempotenciaExistente(existenteAposLock.get(), idempotencyPayloadHash);
             }
         }
 
@@ -403,10 +459,20 @@ public class AgendamentoService {
                 .nomeNaoUsuario(podeAgendarSemConta && cliente == null ? dto.nomeNaoUsuario().trim() : null)
                 .telefoneNaoUsuario(podeAgendarSemConta && cliente == null ? dto.telefoneNaoUsuario() : null)
                 .idempotencyKey(idempotencyKeyEscopada)
+                .idempotencyPayloadHash(idempotencyPayloadHash)
                 .build();
 
         AgendamentoModel salvo = agendamentoRepository.save(agendamento);
+        if (podeAgendarSemConta && emailNormalizado != null) {
+            String emailBarbeiro = SecurityUtils.normalizeEmail(barbeiro.getEmail());
+            if (emailBarbeiro != null && !emailBarbeiro.equals(emailNormalizado)) {
+                // Regra de negócio intencional (balcão colaborativo): trilha de auditoria quando equipe agenda para outro barbeiro
+                log.info("[AUDITORIA BALCAO] Agendamento id={} criado por {} na agenda do barbeiroId={} (avulso={}).",
+                        salvo.getId(), SecurityUtils.maskEmail(emailNormalizado), barbeiro.getId(), cliente == null);
+            }
+        }
         eventPublisher.publishEvent(criarEventoCriacao(salvo));
+        io.micrometer.core.instrument.Metrics.counter("barber.agendamentos.criados").increment();
         return salvo;
     }
 
@@ -427,6 +493,33 @@ public class AgendamentoService {
         }
     }
 
+    private AgendamentoModel validarIdempotenciaExistente(AgendamentoModel existente, String payloadHashAtual) {
+        if (existente.getIdempotencyPayloadHash() != null
+                && payloadHashAtual != null
+                && !existente.getIdempotencyPayloadHash().equals(payloadHashAtual)) {
+            throw new ConflictException(
+                    "Esta Idempotency-Key já foi utilizada com parâmetros de agendamento diferentes.");
+        }
+        return existente;
+    }
+
+    private String calcularFingerprintAgendamento(AgendamentoDTO dto, boolean podeAgendarSemConta) {
+        Set<Long> idsUnicos = extrairServicosUnicosLimitados(dto.servicoIds(), dto.servicoId());
+        String servicosCanon = idsUnicos.stream()
+                .sorted()
+                .map(String::valueOf)
+                .collect(Collectors.joining(","));
+        String nomeCanon = podeAgendarSemConta && dto.nomeNaoUsuario() != null ? dto.nomeNaoUsuario().trim() : "";
+        String telCanon = podeAgendarSemConta && dto.telefoneNaoUsuario() != null ? dto.telefoneNaoUsuario().trim() : "";
+        String canonical = (dto.barbeiroId() != null ? dto.barbeiroId() : "")
+                + "|" + (dto.clienteId() != null ? dto.clienteId() : "")
+                + "|" + nomeCanon
+                + "|" + telCanon
+                + "|" + (dto.dataHora() != null ? dto.dataHora() : "")
+                + "|" + servicosCanon;
+        return sha256Hex(canonical);
+    }
+
     private String resolverChaveIdempotenciaEscopada(String emailNormalizado, String idempotencyKeyHeader) {
         if (idempotencyKeyHeader == null || idempotencyKeyHeader.isBlank()) {
             return null;
@@ -437,9 +530,13 @@ public class AgendamentoService {
                     "O cabeçalho Idempotency-Key deve ter no máximo " + MAX_IDEMPOTENCY_KEY_LENGTH + " caracteres.");
         }
         String escopo = (emailNormalizado != null ? emailNormalizado : "anonymous") + ":" + chave;
+        return sha256Hex(escopo);
+    }
+
+    private static String sha256Hex(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(escopo.getBytes(StandardCharsets.UTF_8));
+            byte[] hash = digest.digest(value.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("Algoritmo SHA-256 indisponível na JVM.", e);
@@ -667,6 +764,12 @@ public class AgendamentoService {
         BigDecimal valorComissao = valorPago.multiply(percentual).divide(CEM, 2, RoundingMode.HALF_UP);
 
         ClienteModel cliente = agendamento.getCliente();
+        // Serializa conclusões simultâneas do MESMO cliente (ex.: corte com Barbeiro A e barba com
+        // Barbeiro B): sem o lock, ambas leem "9 concluídos" e concedem o prêmio da 10ª visita duas vezes.
+        // Ordem fixa de locks (agendamento -> cliente) evita deadlock entre conclusões concorrentes.
+        if (cliente != null && cliente.getId() != null) {
+            clienteService.bloquearParaAtualizacao(cliente.getId());
+        }
         FidelidadePolicy policy = fidelidadePolicy != null ? fidelidadePolicy : new FidelidadePolicy();
         long concluidosAnteriores = (cliente != null && cliente.getId() != null)
                 ? historicoRepository.countByClienteId(cliente.getId())
@@ -712,7 +815,20 @@ public class AgendamentoService {
         agendamento.setStatus(StatusAgendamento.CONCLUIDO);
         agendamentoRepository.save(agendamento);
 
-        return historicoRepository.save(historico);
+        AtendimentoHistoricoModel historicoSalvo = historicoRepository.save(historico);
+
+        if (valorTabela != null && valorPago.compareTo(valorTabela) != 0) {
+            log.warn("[AUDITORIA CAIXA] Divergência de valor no fechamento: agendamentoId={}, barbeiroId={}, valorTabela={}, valorPago={}, descontoFidelidade={}, operador={}, isGestor={}",
+                    agendamentoId,
+                    barbeiro.getId(),
+                    valorTabela,
+                    valorPago,
+                    descontoFidelidadeAplicado,
+                    SecurityUtils.maskEmail(emailNormalizado != null ? emailNormalizado : emailSolicitante),
+                    isGestor);
+        }
+
+        return historicoSalvo;
     }
 
     /**

@@ -4,7 +4,8 @@ import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -14,11 +15,25 @@ import java.time.LocalTime;
 import java.util.Optional;
 
 @Service
-@RequiredArgsConstructor
 public class BarbeiroService {
 
     private final BarbeiroRepository barbeiroRepository;
     private final UsuarioRepository usuarioRepository;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public BarbeiroService(
+            BarbeiroRepository barbeiroRepository,
+            UsuarioRepository usuarioRepository,
+            ApplicationEventPublisher eventPublisher) {
+        this.barbeiroRepository = barbeiroRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    public BarbeiroService(BarbeiroRepository barbeiroRepository, UsuarioRepository usuarioRepository) {
+        this(barbeiroRepository, usuarioRepository, null);
+    }
 
     @Transactional(readOnly = true)
     public Page<BarbeiroModel> listarAtivos(Pageable pageable) {
@@ -174,8 +189,12 @@ public class BarbeiroService {
         }
     }
 
+    /**
+     * Desativa o barbeiro (e sua conta de acesso). Agendamentos futuros são cancelados em cascata pelo
+     * listener do evento; o retorno lista esses agendamentos para o Gestor avisar cada cliente.
+     */
     @Transactional
-    public void excluir(Long id) {
+    public dev.vitor.barbearia.ProjetoBarber.notificacao.DesativacaoResultadoDTO excluir(Long id) {
         BarbeiroModel barbeiro = barbeiroRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Barbeiro não encontrado com ID: " + id));
         barbeiro.setAtivo(false);
@@ -188,6 +207,12 @@ public class BarbeiroService {
                 usuarioRepository.save(usuario);
             });
         }
+
+        BarbeiroDesativadoEvent evento = new BarbeiroDesativadoEvent(barbeiro.getId(), barbeiro.getNome());
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(evento);
+        }
+        return dev.vitor.barbearia.ProjetoBarber.notificacao.DesativacaoResultadoDTO.de(evento.cancelados());
     }
 
     @Transactional

@@ -1,6 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.barbeiro;
 
-import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
+import dev.vitor.barbearia.ProjetoBarber.config.TimeConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +29,7 @@ class BloqueioAgendaServiceTest {
     @Mock
     private BarbeiroRepository barbeiroRepository;
 
-    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-07-10T15:00:00Z"), ProjetoBarberApplication.ZONE_BRASILIA);
+    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-07-10T15:00:00Z"), TimeConfig.ZONE_BRASILIA);
     private BloqueioAgendaService bloqueioAgendaService;
 
     @BeforeEach

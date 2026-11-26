@@ -24,6 +24,8 @@ public interface AtendimentoHistoricoRepository extends JpaRepository<Atendiment
 
     long countByClienteId(Long clienteId);
 
+    List<AtendimentoHistoricoModel> findByClienteIdOrderByDataHoraAtendimentoDesc(Long clienteId);
+
     /** [clienteId, totalConcluidos] */
     @Query("""
             SELECT h.clienteId, COUNT(h)
@@ -38,7 +40,6 @@ public interface AtendimentoHistoricoRepository extends JpaRepository<Atendiment
             WHERE h.dataHoraAtendimento >= :inicio AND h.dataHoraAtendimento < :fim
               AND (:barbeiroId IS NULL OR h.barbeiroId = :barbeiroId)
               AND (:servicoId IS NULL OR h.servicoId = :servicoId)
-            ORDER BY h.dataHoraAtendimento DESC
             """)
     Page<AtendimentoHistoricoModel> buscarPorPeriodo(
             @Param("inicio") LocalDateTime inicio,
@@ -66,7 +67,11 @@ public interface AtendimentoHistoricoRepository extends JpaRepository<Atendiment
             """)
     List<Object[]> totalizarPorBarbeiro(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
 
-    /** [servicoId, servicoNome, quantidade, totalPago] */
+    /**
+     * [servicoId, servicoNome, quantidade, totalPago]. Agrupamento por COMBO/serviço principal: um
+     * atendimento "Corte + Barba" é uma linha própria (servicoNome = descrição do combo, servicoId = serviço
+     * principal) com o valor total do combo; não há rateio por serviço individual.
+     */
     @Query("""
             SELECT h.servicoId, h.servicoNome, COUNT(h), SUM(h.valorPago)
             FROM AtendimentoHistoricoModel h

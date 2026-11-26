@@ -81,6 +81,10 @@ public class AgendamentoModel {
     @Column(name = "idempotency_key", length = 120, unique = true)
     private String idempotencyKey;
 
+    /** Fingerprint SHA-256 dos parâmetros do agendamento vinculados à Idempotency-Key. */
+    @Column(name = "idempotency_payload_hash", length = 64)
+    private String idempotencyPayloadHash;
+
     @Version
     @Builder.Default
     @Column(nullable = false)

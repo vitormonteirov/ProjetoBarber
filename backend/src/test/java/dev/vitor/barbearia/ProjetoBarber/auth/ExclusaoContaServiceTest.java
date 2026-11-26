@@ -1,6 +1,9 @@
-package dev.vitor.barbearia.ProjetoBarber.cliente;
+package dev.vitor.barbearia.ProjetoBarber.auth;
 
-import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
+import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteModel;
+import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteRepository;
+
+import dev.vitor.barbearia.ProjetoBarber.config.TimeConfig;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoModel;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoRepository;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.StatusAgendamento;
@@ -43,7 +46,7 @@ class ExclusaoContaServiceTest {
     @Mock private AtendimentoHistoricoRepository atendimentoHistoricoRepository;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
-    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-07-10T15:00:00Z"), ProjetoBarberApplication.ZONE_BRASILIA);
+    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-07-10T15:00:00Z"), TimeConfig.ZONE_BRASILIA);
 
     private ExclusaoContaService service;
     private UsuarioModel usuario;
