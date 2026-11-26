@@ -23,7 +23,7 @@ public class EmailService {
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final String smtpHost;
     private final String remetente;
-    private final boolean isProd;
+    private final boolean isDev;
 
     public EmailService(
             ObjectProvider<JavaMailSender> mailSenderProvider,
@@ -33,7 +33,7 @@ public class EmailService {
         this.mailSenderProvider = mailSenderProvider;
         this.smtpHost = smtpHost;
         this.remetente = remetente;
-        this.isProd = environment.acceptsProfiles(Profiles.of("prod"));
+        this.isDev = environment.acceptsProfiles(Profiles.of("dev"));
     }
 
     public boolean isConfigurado() {
@@ -43,11 +43,12 @@ public class EmailService {
     /** @return true se o e-mail foi entregue ao servidor SMTP */
     public boolean enviarTexto(String destinatario, String assunto, String corpo) {
         if (!isConfigurado()) {
-            if (isProd) {
-                log.warn("[EMAIL] SMTP não configurado: e-mail \"{}\" NÃO enviado.", assunto);
-            } else {
+            if (isDev) {
                 log.info("[EMAIL][DEV] SMTP não configurado. E-mail que seria enviado:\nPara: {}\nAssunto: {}\n\n{}",
                         destinatario, assunto, corpo);
+            } else {
+                log.warn("[EMAIL] SMTP não configurado fora do perfil dev: e-mail \"{}\" NÃO enviado (conteúdo omitido por segurança).",
+                        assunto);
             }
             return false;
         }
@@ -60,6 +61,7 @@ public class EmailService {
             mailSenderProvider.getObject().send(mensagem);
             return true;
         } catch (MailException e) {
+            io.micrometer.core.instrument.Metrics.counter("barber.email.falhas").increment();
             log.error("[EMAIL] Falha ao enviar e-mail \"{}\": {}", assunto, e.getMessage());
             return false;
         }

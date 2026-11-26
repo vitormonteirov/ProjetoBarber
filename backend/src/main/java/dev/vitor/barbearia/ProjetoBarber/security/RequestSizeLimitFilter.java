@@ -1,6 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.security;
 
-import dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.PayloadTooLargeException;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -9,10 +10,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -21,7 +20,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 
 /**
  * Filtro de proteção contra DoS por payloads grandes (incluindo application/json e chunked encoding),
@@ -31,8 +29,19 @@ import java.time.Instant;
 @Slf4j
 public class RequestSizeLimitFilter extends OncePerRequestFilter {
 
+    private final ProblemDetailResponseWriter problemWriter;
+
     @Value("${app.security.max-request-body-bytes:65536}")
     private long maxRequestBodyBytes;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RequestSizeLimitFilter(ProblemDetailResponseWriter problemWriter) {
+        this.problemWriter = problemWriter != null ? problemWriter : ProblemDetailResponseWriter.createDefault();
+    }
+
+    public RequestSizeLimitFilter() {
+        this(ProblemDetailResponseWriter.createDefault());
+    }
 
     @Override
     protected void doFilterInternal(
@@ -61,27 +70,13 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
     }
 
     private void escreverPayloadTooLarge(HttpServletResponse response, long maxBytes) throws IOException {
-        response.setStatus(HttpStatus.CONTENT_TOO_LARGE.value());
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         String detail = "O corpo da requisição excede o limite máximo permitido de " + (maxBytes / 1024) + " KB.";
-        String correlationId = MDC.get(CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
-        String corrField = correlationId != null ? ",\"correlationId\":\"" + correlationId + "\"" : "";
-        String body = String.format(
-                "{\"type\":\"https://barber.dev/errors/payload-too-large\","
-                        + "\"title\":\"Payload Muito Grande\","
-                        + "\"status\":413,"
-                        + "\"detail\":\"%s\","
-                        + "\"message\":\"%s\","
-                        + "\"timestamp\":\"%s\"%s}",
-                detail, detail, Instant.now().toString(), corrField);
-        response.getWriter().write(body);
-    }
-
-    static final class PayloadTooLargeException extends RuntimeException {
-        PayloadTooLargeException() {
-            super("Request payload exceeded maximum allowed size.");
-        }
+        problemWriter.write(
+                response,
+                HttpStatus.CONTENT_TOO_LARGE,
+                "https://barber.dev/errors/payload-too-large",
+                "Payload Muito Grande",
+                detail);
     }
 
     private static final class LimitedBodyHttpServletRequest extends HttpServletRequestWrapper {

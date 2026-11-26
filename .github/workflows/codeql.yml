@@ -54,6 +54,9 @@ jobs:
           chmod +x mvnw
           ./mvnw test-compile -B
 
+      # Repositório privado sem GitHub Advanced Security: o upload para a aba Security não está
+      # disponível, então o SARIF é avaliado aqui e o job FALHA em achados graves (ver gate abaixo).
+      # Se o repo virar público ou ganhar GHAS, troque para `upload: always` e mantenha o gate.
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
         with:
@@ -79,3 +82,28 @@ jobs:
           path: sarif-results/
           retention-days: 14
           if-no-files-found: warn
+
+      # Gate de segurança: falha o job se houver achado com level "error" OU security-severity >= 7.0
+      # (High/Critical na escala CVSS usada pelo CodeQL). Achados menores continuam no resumo/artefato.
+      - name: Fail on high/critical CodeQL findings
+        run: |
+          shopt -s nullglob
+          files=(sarif-results/*.sarif)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::Nenhum SARIF gerado pelo CodeQL."
+            exit 1
+          fi
+          total=0
+          for f in "${files[@]}"; do
+            count=$(jq '[.runs[]
+                | ((.tool.driver.rules // []) | map({key: .id, value: ((.properties["security-severity"] // "0") | tonumber)}) | from_entries) as $sev
+                | .results[]
+                | select(.level == "error" or (($sev[.ruleId] // 0) >= 7.0))
+              ] | length' "$f")
+            echo "$f: ${count} achado(s) high/critical"
+            total=$((total + count))
+          done
+          if [ "$total" -gt 0 ]; then
+            echo "::error::CodeQL encontrou ${total} achado(s) high/critical. Veja o resumo acima e o artefato SARIF."
+            exit 1
+          fi

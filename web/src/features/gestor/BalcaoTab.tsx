@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, Check, Clock, UserCheck, UserPlus } from 'lucide-react';
 import {
   formatCurrencyBRL,
   formatTimeBR,
+  generateIdempotencyKey,
   getTodayIsoLocal,
 } from '@shared/utils/formatters';
 import { agendamentoApi, catalogoApi, gestorApi } from '@/lib/api/endpoints';
@@ -39,10 +40,23 @@ export function BalcaoTab({ onBooked }: { onBooked?: () => void }) {
     queryFn: () => catalogoApi.listarServicos(true, 50),
   });
 
+  // Busca no servidor (nome, e-mail ou telefone) com debounce: antes o select listava só os 100
+  // primeiros clientes e o balcão não encontrava o restante da base.
+  const [buscaCliente, setBuscaCliente] = useState('');
+  const [buscaDebounced, setBuscaDebounced] = useState('');
+  const [clienteSelecionadoLabel, setClienteSelecionadoLabel] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setBuscaDebounced(buscaCliente.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [buscaCliente]);
+
   const clientesQuery = useQuery({
-    queryKey: ['gestor', 'clientes-ativos'],
-    queryFn: () => gestorApi.listarClientes(true, 100),
+    queryKey: ['gestor', 'clientes-busca', buscaDebounced],
+    queryFn: () => gestorApi.buscarClientes(buscaDebounced, 20),
+    enabled: tipoCliente === 'cadastrado' && buscaDebounced.length >= 2,
   });
+  const clientesEncontrados = clientesQuery.data?.content ?? [];
+  const totalClientesEncontrados = clientesQuery.data?.page?.totalElements ?? 0;
 
   const servicosSelecionados = useMemo(
     () => (servicosQuery.data ?? []).filter((s) => selectedServiceIds.includes(s.id)),
@@ -66,6 +80,21 @@ export function BalcaoTab({ onBooked }: { onBooked?: () => void }) {
     enabled: Boolean(barbeiroId && dataIso && selectedServiceIds.length > 0),
   });
 
+  const intentFingerprint = `${tipoCliente}|${clienteId}|${nomeAvulso.trim()}|${telefoneAvulso.replace(/\D/g, '')}|${barbeiroId}|${selectedServiceIds.join(',')}|${dataIso}|${horario}`;
+  const idempotencyRef = useRef<{ fingerprint: string; key: string }>({
+    fingerprint: '',
+    key: '',
+  });
+  const getOrCreateIdempotencyKey = () => {
+    if (idempotencyRef.current.fingerprint !== intentFingerprint || !idempotencyRef.current.key) {
+      idempotencyRef.current = {
+        fingerprint: intentFingerprint,
+        key: generateIdempotencyKey(),
+      };
+    }
+    return idempotencyRef.current.key;
+  };
+
   function toggleServico(id: number) {
     setSelectedServiceIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
@@ -80,34 +109,44 @@ export function BalcaoTab({ onBooked }: { onBooked?: () => void }) {
       }
 
       const horaFormatada = horario.length === 5 ? `${horario}:00` : horario;
+      const idempotencyKey = getOrCreateIdempotencyKey();
 
       if (tipoCliente === 'cadastrado') {
         if (!clienteId) {
           throw new Error('Selecione o cliente cadastrado.');
         }
-        return agendamentoApi.criar({
-          clienteId: Number(clienteId),
-          barbeiroId: Number(barbeiroId),
-          servicoId: selectedServiceIds[0],
-          servicoIds: selectedServiceIds,
-          dataHora: `${dataIso}T${horaFormatada}`,
-        });
+        return agendamentoApi.criar(
+          {
+            clienteId: Number(clienteId),
+            barbeiroId: Number(barbeiroId),
+            servicoId: selectedServiceIds[0],
+            servicoIds: selectedServiceIds,
+            dataHora: `${dataIso}T${horaFormatada}`,
+          },
+          idempotencyKey,
+        );
       }
 
       if (!nomeAvulso.trim()) {
         throw new Error('Informe o nome do cliente para reservar o horário.');
       }
 
-      return agendamentoApi.criar({
-        barbeiroId: Number(barbeiroId),
-        servicoId: selectedServiceIds[0],
-        servicoIds: selectedServiceIds,
-        dataHora: `${dataIso}T${horaFormatada}`,
-        nomeNaoUsuario: nomeAvulso.trim(),
-        telefoneNaoUsuario: telefoneAvulso.trim() || null,
-      });
+      const telefoneDigitos = telefoneAvulso.replace(/\D/g, '');
+
+      return agendamentoApi.criar(
+        {
+          barbeiroId: Number(barbeiroId),
+          servicoId: selectedServiceIds[0],
+          servicoIds: selectedServiceIds,
+          dataHora: `${dataIso}T${horaFormatada}`,
+          nomeNaoUsuario: nomeAvulso.trim(),
+          telefoneNaoUsuario: telefoneDigitos || null,
+        },
+        idempotencyKey,
+      );
     },
     onSuccess: (criado) => {
+      idempotencyRef.current = { fingerprint: '', key: '' };
       showToast(`Reserva #${criado.id} registrada com sucesso!`);
       setNomeAvulso('');
       setTelefoneAvulso('');
@@ -228,26 +267,60 @@ export function BalcaoTab({ onBooked }: { onBooked?: () => void }) {
               </div>
             </div>
           ) : (
-            <div>
-              <label htmlFor="balcao-cliente-sel" className="mb-1.5 block text-sm font-semibold text-slate-200">
-                Selecione o cliente *
+            <div className="space-y-2">
+              <label htmlFor="balcao-cliente-busca" className="block text-sm font-semibold text-slate-200">
+                Buscar cliente cadastrado *
               </label>
-              <select
-                id="balcao-cliente-sel"
-                required
-                value={clienteId}
-                onChange={(e) => setClienteId(e.target.value)}
-                className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100"
-              >
-                <option value="">
-                  {clientesQuery.isLoading ? 'Carregando clientes...' : 'Escolha um cliente cadastrado...'}
-                </option>
-                {(clientesQuery.data ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome} ({c.email})
-                  </option>
-                ))}
-              </select>
+              <input
+                id="balcao-cliente-busca"
+                type="search"
+                autoComplete="off"
+                value={buscaCliente}
+                onChange={(e) => setBuscaCliente(e.target.value)}
+                placeholder="Nome, e-mail ou telefone (mín. 2 caracteres)"
+                aria-describedby="balcao-cliente-status"
+                className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              />
+              <p id="balcao-cliente-status" className="text-xs text-slate-400" aria-live="polite">
+                {clienteId && clienteSelecionadoLabel
+                  ? `Selecionado: ${clienteSelecionadoLabel}`
+                  : buscaDebounced.length < 2
+                    ? 'Digite para buscar entre todos os clientes ativos.'
+                    : clientesQuery.isFetching
+                      ? 'Buscando...'
+                      : clientesQuery.isError
+                        ? 'Falha ao buscar clientes. Tente novamente.'
+                        : totalClientesEncontrados === 0
+                          ? 'Nenhum cliente encontrado.'
+                          : totalClientesEncontrados > clientesEncontrados.length
+                            ? `Mostrando ${clientesEncontrados.length} de ${totalClientesEncontrados}. Refine a busca.`
+                            : `${totalClientesEncontrados} cliente(s) encontrado(s).`}
+              </p>
+              {clientesEncontrados.length > 0 && (
+                <select
+                  id="balcao-cliente-sel"
+                  aria-label="Resultados da busca de clientes"
+                  required
+                  value={clienteId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setClienteId(id);
+                    const c = clientesEncontrados.find((x) => String(x.id) === id);
+                    setClienteSelecionadoLabel(c ? `${c.nome} (${c.email})` : '');
+                  }}
+                  className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100"
+                >
+                  <option value="">Escolha o cliente...</option>
+                  {clienteId && !clientesEncontrados.some((c) => String(c.id) === clienteId) && (
+                    <option value={clienteId}>{clienteSelecionadoLabel}</option>
+                  )}
+                  {clientesEncontrados.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome} ({c.email})
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
 

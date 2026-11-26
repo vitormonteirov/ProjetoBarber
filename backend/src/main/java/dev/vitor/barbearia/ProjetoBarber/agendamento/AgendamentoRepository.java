@@ -73,7 +73,7 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
             @Param("status") StatusAgendamento status);
 
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
-    Page<AgendamentoModel> findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc(String email, Pageable pageable);
+    Page<AgendamentoModel> findByBarbeiroEmailIgnoreCase(String email, Pageable pageable);
 
     /**
      * Agenda de um barbeiro em um período (filtro aplicado no banco, ANTES da paginação). Sem isso a
@@ -84,7 +84,6 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
             SELECT a FROM AgendamentoModel a
             WHERE LOWER(a.barbeiro.email) = :email
               AND a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
-            ORDER BY a.dataHora ASC
             """,
             countQuery = """
             SELECT COUNT(a) FROM AgendamentoModel a
@@ -103,7 +102,6 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
             WHERE LOWER(a.barbeiro.email) = :email
               AND a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
               AND a.status = :status
-            ORDER BY a.dataHora ASC
             """,
             countQuery = """
             SELECT COUNT(a) FROM AgendamentoModel a
@@ -123,7 +121,6 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
     @Query(value = """
             SELECT a FROM AgendamentoModel a
             WHERE a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
-            ORDER BY a.dataHora ASC
             """,
             countQuery = """
             SELECT COUNT(a) FROM AgendamentoModel a
@@ -139,7 +136,6 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
             SELECT a FROM AgendamentoModel a
             WHERE a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
               AND a.status = :status
-            ORDER BY a.dataHora ASC
             """,
             countQuery = """
             SELECT COUNT(a) FROM AgendamentoModel a
@@ -153,7 +149,7 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
             Pageable pageable);
 
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
-    Page<AgendamentoModel> findByClienteEmailIgnoreCaseOrderByDataHoraDesc(String email, Pageable pageable);
+    Page<AgendamentoModel> findByClienteEmailIgnoreCase(String email, Pageable pageable);
 
     @Query("""
             SELECT a FROM AgendamentoModel a
@@ -177,11 +173,18 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
             @Param("fimExclusivo") LocalDateTime fimExclusivo,
             @Param("status") StatusAgendamento status);
 
-    List<AgendamentoModel> findByDataHoraBetween(LocalDateTime inicio, LocalDateTime fim);
-
-    long countByDataHoraBetween(LocalDateTime inicio, LocalDateTime fim);
-
-    long countByDataHoraBetweenAndStatus(LocalDateTime inicio, LocalDateTime fim, StatusAgendamento status);
+    /**
+     * [status, total] no intervalo semiaberto [inicio, fimExclusivo). Uma única query substitui as
+     * contagens separadas por status (dashboard e relatório do gestor).
+     */
+    @Query("""
+            SELECT a.status, COUNT(a) FROM AgendamentoModel a
+            WHERE a.dataHora >= :inicio AND a.dataHora < :fimExclusivo
+            GROUP BY a.status
+            """)
+    List<Object[]> contarPorStatusNoPeriodo(
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fimExclusivo") LocalDateTime fimExclusivo);
 
     long countByStatus(StatusAgendamento status);
 
@@ -204,10 +207,17 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
     List<AgendamentoModel> findByStatus(StatusAgendamento status);
 
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
-    Page<AgendamentoModel> findByStatusOrderByDataHoraAsc(StatusAgendamento status, Pageable pageable);
+    Page<AgendamentoModel> findPageByStatus(StatusAgendamento status, Pageable pageable);
 
-    /** Agendamentos futuros de um cliente em um status (usado na autoexclusão de conta). */
+    /** Agendamentos futuros de um cliente em um status (usado na autoexclusão e desativação de conta). */
     List<AgendamentoModel> findByClienteIdAndStatusAndDataHoraAfter(Long clienteId, StatusAgendamento status, LocalDateTime referencia);
+
+    /** Agendamentos futuros de um barbeiro em um status (usado no cancelamento em cascata ao desativar barbeiro). */
+    List<AgendamentoModel> findByBarbeiroIdAndStatusAndDataHoraAfter(Long barbeiroId, StatusAgendamento status, LocalDateTime referencia);
+
+    /** Lista completa de agendamentos de um cliente para portabilidade de dados (LGPD art. 18, V). */
+    @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
+    List<AgendamentoModel> findByClienteIdOrderByDataHoraDesc(Long clienteId);
 
     /** Remove notas livres (podem conter dados pessoais) de todos os agendamentos de um cliente (LGPD). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

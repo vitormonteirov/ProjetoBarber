@@ -61,7 +61,7 @@ export default function RedefinirSenhaPage() {
   }
 
   const inputClass =
-    'min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none';
+    'min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400';
 
   return (
     <div className="mx-auto flex max-w-md flex-col px-4 py-10 sm:py-14">
@@ -76,7 +76,7 @@ export default function RedefinirSenhaPage() {
             <div className="mt-6">
               <Link
                 href="/login"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-blue-600 px-6 text-sm font-semibold text-white hover:bg-blue-500"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-blue-600 px-6 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 Entrar com a nova senha
               </Link>

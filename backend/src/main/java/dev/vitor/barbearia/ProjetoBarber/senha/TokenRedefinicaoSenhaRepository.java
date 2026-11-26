@@ -32,4 +32,15 @@ public interface TokenRedefinicaoSenhaRepository extends JpaRepository<TokenRede
             WHERE t.usuarioId = :usuarioId AND t.usadoEm IS NULL
             """)
     int invalidarAbertosDoUsuario(@Param("usuarioId") Long usuarioId, @Param("agora") LocalDateTime agora);
+
+    /** Remove fisicamente tokens já expirados ou utilizados antigos (higienização periódica). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            DELETE FROM TokenRedefinicaoSenhaModel t
+            WHERE t.expiraEm < :limiteExpirado
+               OR (t.usadoEm IS NOT NULL AND t.usadoEm < :limiteUsado)
+            """)
+    int deletarExpiradosOuUsadosAntes(
+            @Param("limiteExpirado") LocalDateTime limiteExpirado,
+            @Param("limiteUsado") LocalDateTime limiteUsado);
 }

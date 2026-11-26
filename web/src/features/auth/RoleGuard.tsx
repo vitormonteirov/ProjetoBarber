@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { Role } from '@shared/types/api';
 import { useAuth } from '@/features/auth/auth-context';
 import { ForbiddenState, LoadingCards } from '@/components/ui/StateFeedback';
@@ -15,12 +15,17 @@ export function RoleGuard({
 }) {
   const { user, isHydrated } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (isHydrated && !user) {
-      router.replace('/login');
+      const nextParam =
+        pathname && pathname.startsWith('/') && !pathname.startsWith('/login')
+          ? `?next=${encodeURIComponent(pathname)}`
+          : '';
+      router.replace(`/login${nextParam}`);
     }
-  }, [isHydrated, user, router]);
+  }, [isHydrated, user, router, pathname]);
 
   if (!isHydrated || !user) {
     return (

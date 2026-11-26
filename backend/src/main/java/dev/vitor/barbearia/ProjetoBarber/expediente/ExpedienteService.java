@@ -1,7 +1,5 @@
 package dev.vitor.barbearia.ProjetoBarber.expediente;
 
-import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoRepository;
-import dev.vitor.barbearia.ProjetoBarber.agendamento.StatusAgendamento;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroRepository;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
@@ -48,7 +46,7 @@ public class ExpedienteService {
     private final ExpedienteDiaRepository expedienteDiaRepository;
     private final FeriadoRepository feriadoRepository;
     private final BarbeiroRepository barbeiroRepository;
-    private final AgendamentoRepository agendamentoRepository;
+    private final AgendamentosAtivosConsulta agendamentosAtivosConsulta;
     private final Clock clock;
 
     // ---------------------------------------------------------------------------------------------
@@ -204,8 +202,8 @@ public class ExpedienteService {
                 .data(dto.data())
                 .descricao(dto.descricao().trim())
                 .build());
-        long afetados = agendamentoRepository.countPorPeriodoEStatus(
-                dto.data().atStartOfDay(), dto.data().plusDays(1).atStartOfDay(), StatusAgendamento.AGENDADO);
+        long afetados = agendamentosAtivosConsulta.contarAgendadosNoPeriodo(
+                dto.data().atStartOfDay(), dto.data().plusDays(1).atStartOfDay());
         return FeriadoResponseDTO.of(salvo, afetados);
     }
 

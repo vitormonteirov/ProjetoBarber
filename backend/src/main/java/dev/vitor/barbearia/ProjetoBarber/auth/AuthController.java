@@ -1,6 +1,5 @@
 package dev.vitor.barbearia.ProjetoBarber.auth;
 
-import dev.vitor.barbearia.ProjetoBarber.cliente.ExclusaoContaService;
 import dev.vitor.barbearia.ProjetoBarber.security.TokenService;
 import dev.vitor.barbearia.ProjetoBarber.senha.EsqueciSenhaDTO;
 import dev.vitor.barbearia.ProjetoBarber.senha.RedefinicaoSenhaService;
@@ -30,6 +29,7 @@ public class AuthController {
     private final AuthService authService;
     private final ExclusaoContaService exclusaoContaService;
     private final RedefinicaoSenhaService redefinicaoSenhaService;
+    private final dev.vitor.barbearia.ProjetoBarber.security.RotacaoSessaoRegistry rotacaoSessaoRegistry;
 
     @PostMapping("/registrar")
     public ResponseEntity<LoginResponseDTO> registrar(@RequestBody @Valid RegistroDTO dto) {
@@ -63,9 +63,19 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<LoginResponseDTO> refresh(
             @AuthenticationPrincipal UserDetails userDetails,
-            @RequestAttribute(name = TokenService.REQUEST_ATTR_AUTH_TIME, required = false) Instant authTime) {
+            @RequestAttribute(name = TokenService.REQUEST_ATTR_AUTH_TIME, required = false) Instant authTime,
+            @RequestAttribute(name = TokenService.REQUEST_ATTR_JTI, required = false) String jti,
+            @RequestAttribute(name = TokenService.REQUEST_ATTR_EXPIRES_AT, required = false) Instant expiresAt) {
         if (userDetails == null || authTime == null) {
             throw new AccessDeniedException("Sessão inválida ou expirada.");
+        }
+        // Rotação: cada token só pode ser renovado uma vez. Um segundo refresh com o mesmo token (fora
+        // da janela de tolerância) indica token duplicado/vazado: revoga todas as sessões da conta.
+        var uso = rotacaoSessaoRegistry.registrarUso(jti, expiresAt);
+        if (uso == dev.vitor.barbearia.ProjetoBarber.security.RotacaoSessaoRegistry.ResultadoUso.REUSO_DETECTADO) {
+            authService.revogarSessoes(userDetails.getUsername());
+            throw new org.springframework.security.authentication.CredentialsExpiredException(
+                    "Sessão encerrada por segurança. Faça login novamente.");
         }
         return ResponseEntity.ok(authService.renovarSessao(userDetails.getUsername(), authTime));
     }

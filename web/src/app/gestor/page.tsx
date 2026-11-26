@@ -8,6 +8,7 @@ import {
   KeyRound,
   CalendarPlus,
   Scissors,
+  UserRound,
   Users,
 } from 'lucide-react';
 import { RoleGuard } from '@/features/auth/RoleGuard';
@@ -19,8 +20,17 @@ import { EquipeTab } from '@/features/gestor/EquipeTab';
 import { ServicosTab } from '@/features/gestor/ServicosTab';
 import { HorariosTab } from '@/features/gestor/HorariosTab';
 import { AcessosTab } from '@/features/gestor/AcessosTab';
+import { ClientesTab } from '@/features/gestor/ClientesTab';
 
-type GestorTabId = 'financeiro' | 'agenda' | 'balcao' | 'equipe' | 'horarios' | 'servicos' | 'acessos';
+type GestorTabId =
+  | 'financeiro'
+  | 'agenda'
+  | 'balcao'
+  | 'clientes'
+  | 'equipe'
+  | 'horarios'
+  | 'servicos'
+  | 'acessos';
 
 const TABS: Array<{
   id: GestorTabId;
@@ -30,6 +40,7 @@ const TABS: Array<{
   { id: 'financeiro', label: 'Financeiro', icon: BarChart3 },
   { id: 'agenda', label: 'Agenda Geral', icon: CalendarCheck },
   { id: 'balcao', label: 'Balcão', icon: CalendarPlus },
+  { id: 'clientes', label: 'Clientes', icon: UserRound },
   { id: 'equipe', label: 'Equipe', icon: Users },
   { id: 'horarios', label: 'Horários e Feriados', icon: CalendarClock },
   { id: 'servicos', label: 'Serviços', icon: Scissors },
@@ -88,6 +99,7 @@ export default function GestorPainelPage() {
         {activeTab === 'balcao' && (
           <BalcaoTab onBooked={() => setActiveTab('agenda')} />
         )}
+        {activeTab === 'clientes' && <ClientesTab />}
         {activeTab === 'equipe' && <EquipeTab />}
         {activeTab === 'horarios' && <HorariosTab />}
         {activeTab === 'servicos' && <ServicosTab />}

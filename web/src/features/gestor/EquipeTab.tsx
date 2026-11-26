@@ -3,8 +3,9 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, UserCog, UserMinus, UserPlus } from 'lucide-react';
-import type { BarbeiroResponseDTO } from '@shared/types/api';
+import type { BarbeiroResponseDTO, DesativacaoResultadoDTO } from '@shared/types/api';
 import { formatPhoneBR, formatTimeBR } from '@shared/utils/formatters';
+import { AvisoCancelamentosDialog } from './AvisoCancelamentosDialog';
 import { gestorApi } from '@/lib/api/endpoints';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -27,6 +28,11 @@ export function EquipeTab() {
   const [pausaFim, setPausaFim] = useState('13:00');
 
   const [desativarTarget, setDesativarTarget] = useState<BarbeiroResponseDTO | null>(null);
+  // Resultado da desativação: agendamentos futuros cancelados em cascata (clientes a avisar).
+  const [resultadoDesativacao, setResultadoDesativacao] = useState<{
+    barbeiroNome: string;
+    resultado: DesativacaoResultadoDTO;
+  } | null>(null);
 
   const barbeirosQuery = useQuery({
     queryKey: ['gestor', 'barbeiros-todos'],
@@ -119,10 +125,21 @@ export function EquipeTab() {
 
   const desativarMutation = useMutation({
     mutationFn: (id: number) => gestorApi.desativarBarbeiro(id),
-    onSuccess: () => {
-      showToast('Barbeiro desativado. O histórico financeiro foi preservado.');
+    onSuccess: (resultado) => {
+      const barbeiroNome = desativarTarget?.nome ?? 'Barbeiro';
       setDesativarTarget(null);
       invalidateEquipe();
+      // A agenda, a disponibilidade e o catálogo público precisam refletir os cancelados e o barbeiro inativo.
+      for (const prefixo of ['operacional', 'disponibilidade', 'catalogo', 'agenda']) {
+        void queryClient.invalidateQueries({ queryKey: [prefixo] });
+      }
+      const cancelados = resultado?.agendamentosCancelados ?? 0;
+      if (cancelados > 0 && resultado) {
+        // Mantém a lista visível (um toast some em segundos e o Gestor precisa ligar para cada cliente).
+        setResultadoDesativacao({ barbeiroNome, resultado });
+      } else {
+        showToast('Barbeiro desativado. O histórico financeiro foi preservado.');
+      }
     },
     onError: (err) => {
       showToast(err instanceof Error ? err.message : 'Erro ao desativar barbeiro.', 'error');
@@ -424,6 +441,17 @@ export function EquipeTab() {
           </Button>
         </div>
       </Dialog>
+
+      <AvisoCancelamentosDialog
+        aberto={resultadoDesativacao !== null}
+        resultado={resultadoDesativacao?.resultado ?? null}
+        onClose={() => setResultadoDesativacao(null)}
+        descricao={
+          resultadoDesativacao
+            ? `${resultadoDesativacao.barbeiroNome} foi desativado e ${resultadoDesativacao.resultado.agendamentosCancelados} agendamento(s) futuro(s) foram cancelados. A barbearia não envia aviso automático: entre em contato com cada cliente para remarcar.`
+            : ''
+        }
+      />
     </div>
   );
 }

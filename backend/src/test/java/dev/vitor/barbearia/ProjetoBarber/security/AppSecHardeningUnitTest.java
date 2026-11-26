@@ -73,13 +73,8 @@ class AppSecHardeningUnitTest {
     @DisplayName("TokenService gera JWT HS256 com jti e tokenVersion (tv) e SecurityFilter revoga imediatamente após incremento")
     void jwtRevogacaoImediataPorTokenVersion() throws Exception {
         TokenService tokenService = new TokenService(TEST_SECRET, "ProjetoBarber-API", 8);
-        UsuarioRepository usuarioRepository = mock(UsuarioRepository.class);
-        dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroRepository barbeiroRepository =
-                mock(dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroRepository.class);
-        dev.vitor.barbearia.ProjetoBarber.cliente.ClienteRepository clienteRepository =
-                mock(dev.vitor.barbearia.ProjetoBarber.cliente.ClienteRepository.class);
-        SecurityFilter securityFilter = new SecurityFilter(
-                tokenService, usuarioRepository, barbeiroRepository, clienteRepository);
+        SessaoUsuarioRepository sessaoRepository = mock(SessaoUsuarioRepository.class);
+        SecurityFilter securityFilter = new SecurityFilter(tokenService, sessaoRepository);
 
         UsuarioModel usuario = UsuarioModel.builder()
                 .id(10L)
@@ -100,7 +95,8 @@ class AppSecHardeningUnitTest {
         // Simula alteração de senha ou logout: tokenVersion incrementa para 1 no banco
         usuario.incrementarTokenVersion();
         assertEquals(1, usuario.getTokenVersionSeguro());
-        when(usuarioRepository.findByEmailIgnoreCase("cliente@barber.com")).thenReturn(Optional.of(usuario));
+        when(sessaoRepository.carregarSessao("cliente@barber.com"))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{usuario, 0L, 0L}));
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/agendamentos/meus");
         req.addHeader("Authorization", "Bearer " + jwt);
@@ -268,9 +264,7 @@ class AppSecHardeningUnitTest {
     @DisplayName("SecurityFilter deve retornar 401 ProblemDetail RFC 7807 contendo correlationId do MDC para token revogado")
     void securityFilterDeveIncluirCorrelationIdNaResposta401() throws Exception {
         TokenService tokenService = new TokenService(TEST_SECRET, "ProjetoBarber-API", 8);
-        UsuarioRepository usuarioRepository = mock(UsuarioRepository.class);
-        var barbeiroRepository = mock(dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroRepository.class);
-        var clienteRepository = mock(dev.vitor.barbearia.ProjetoBarber.cliente.ClienteRepository.class);
+        SessaoUsuarioRepository sessaoRepository = mock(SessaoUsuarioRepository.class);
 
         UsuarioModel usuarioRevogado = UsuarioModel.builder()
                 .id(1L)
@@ -289,9 +283,10 @@ class AppSecHardeningUnitTest {
                 .tokenVersion(0)
                 .build();
         String tokenAntigo = tokenService.gerarToken(usuarioVersaoAntiga);
-        when(usuarioRepository.findByEmailIgnoreCase("revogado@barber.com")).thenReturn(Optional.of(usuarioRevogado));
+        when(sessaoRepository.carregarSessao("revogado@barber.com"))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{usuarioRevogado, 0L, 0L}));
 
-        SecurityFilter filter = new SecurityFilter(tokenService, usuarioRepository, barbeiroRepository, clienteRepository);
+        SecurityFilter filter = new SecurityFilter(tokenService, sessaoRepository);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/agendamentos/meus-agendamentos");
         request.addHeader("Authorization", "Bearer " + tokenAntigo);
         MockHttpServletResponse response = new MockHttpServletResponse();

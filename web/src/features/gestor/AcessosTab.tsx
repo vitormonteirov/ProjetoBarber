@@ -76,7 +76,7 @@ export function AcessosTab() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="cliente@email.com"
-            className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+            className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           />
         </div>
         <Button type="submit" loading={gerarMutation.isPending}>
@@ -101,7 +101,7 @@ export function AcessosTab() {
               href={`https://wa.me/?text=${encodeURIComponent(mensagemWhatsApp)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-emerald-500/40 bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-500"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-emerald-500/40 bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800"
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               Enviar pelo WhatsApp

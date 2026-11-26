@@ -43,4 +43,18 @@ ufw deny 3000/tcp comment "Deny external Next.js web"
 
 ufw --force enable
 ufw status verbose
-echo "[FIREWALL] Concluído. Verifique também o endurecimento de /etc/ssh/sshd_config (PermitRootLogin no, PasswordAuthentication no)."
+
+cat <<'EOF'
+[FIREWALL] Concluído.
+[ATENÇÃO — DOCKER vs UFW]:
+  O Docker manipula diretamente iptables (cadeia FORWARD/DOCKER), podendo contornar regras
+  INPUT do UFW se algum container publicar portas em 0.0.0.0.
+  1. Em produção (docker-compose.yml), APENAS o Caddy deve publicar portas (80 e 443);
+     postgres (5432), backend (8080) e web (3000) ficam em redes internas sem `ports:`.
+  2. Replique o bloqueio no Firewall/Security Group do provedor da VPS (liberar só 22, 80 e 443).
+  3. Valide após o deploy com `ss -tulpn` que nenhuma porta interna escuta em `0.0.0.0`.
+  4. Caso publique outro serviço Docker nesta VPS, restrinja tráfego na cadeia `DOCKER-USER`
+     do iptables ou adote ufw-docker.
+  5. Endureça `/etc/ssh/sshd_config` (`PermitRootLogin no`, `PasswordAuthentication no`).
+EOF
+

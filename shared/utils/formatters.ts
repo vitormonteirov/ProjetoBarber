@@ -39,24 +39,47 @@ export function formatDateTimeBR(isoDateTime: string | null | undefined): string
   return `${formatDateBR(isoDateTime)} às ${formatTimeBR(isoDateTime)}`;
 }
 
-export function getTodayIsoLocal(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
+const BARBER_TIME_ZONE = 'America/Sao_Paulo';
+
+const isoDateBrasiliaFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: BARBER_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function formatDateIsoBrasilia(date: Date): string {
+  try {
+    const parts = isoDateBrasiliaFormatter.formatToParts(date);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) {
+      return `${y}-${m}-${d}`;
+    }
+  } catch {
+    // Fallback local caso ambiente JS não possua dados ICU para America/Sao_Paulo
+  }
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function getTodayIsoLocal(): string {
+  return formatDateIsoBrasilia(new Date());
 }
 
 /** Janela máxima de autoagendamento do cliente (espelha app.agendamento.janela-maxima-dias no backend). */
 export const JANELA_MAXIMA_AGENDAMENTO_DIAS = 45;
 
 export function getIsoLocalDaysAhead(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  const [y, m, d] = getTodayIsoLocal().split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d + days));
+  const yy = utc.getUTCFullYear();
+  const mm = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(utc.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
 }
 
 /**
@@ -76,12 +99,18 @@ export function buildAgendaOperacionalQuery(page: number, size: number, status: 
 }
 
 export function getTomorrowIsoLocal(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return getIsoLocalDaysAhead(1);
+}
+
+/**
+ * Gera chave única para cabeçalho HTTP Idempotency-Key em mutações críticas (ex.: criação de agendamento).
+ */
+export function generateIdempotencyKey(): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  const rand = Math.random().toString(36).slice(2, 12);
+  return `idemp-${Date.now().toString(36)}-${rand}`;
 }
 
 export function formatPhoneBR(raw: string | null | undefined): string {
@@ -94,6 +123,25 @@ export function formatPhoneBR(raw: string | null | undefined): string {
     return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
   }
   return raw;
+}
+
+/** Link do WhatsApp para avisar o cliente de um agendamento cancelado pela barbearia. */
+export function buildWhatsAppCancelamentoUrl(params: {
+  telefone: string | null | undefined;
+  clienteNome: string | null | undefined;
+  barbeiroNome: string | null | undefined;
+  dataHora: string;
+}): string | null {
+  const digits = (params.telefone ?? '').replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 13) return null;
+  const phoneWithDDI = digits.length >= 12 && digits.startsWith('55') ? digits : `55${digits}`;
+  const saudacao = params.clienteNome ? `Olá, ${params.clienteNome}!` : 'Olá!';
+  const comBarbeiro = params.barbeiroNome ? ` com ${params.barbeiroNome}` : '';
+  const msg =
+    `${saudacao} Aqui é da Tenório's Barbearia. Infelizmente precisamos cancelar seu horário` +
+    `${comBarbeiro} em ${formatDateTimeBR(params.dataHora)}h.\n` +
+    `Podemos remarcar com outro profissional? É só responder esta mensagem ou agendar pelo site.`;
+  return `https://wa.me/${phoneWithDDI}?text=${encodeURIComponent(msg)}`;
 }
 
 export function buildWhatsAppReminderUrl(params: {

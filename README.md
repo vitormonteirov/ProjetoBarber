@@ -34,9 +34,9 @@ ProjetoBarber/
 
 ### 1. Back-end (API Spring Boot)
 1. Certifique-se de ter o **Java 21** instalado e o **Docker Desktop** ativo (ou um **PostgreSQL 16** local acessível em `localhost:5432`, banco `barber_db`).
-   - Para subir apenas o banco PostgreSQL localmente via Docker:
+   - Para subir apenas o banco PostgreSQL localmente via Docker (sem precisar configurar `.env` de produção):
      ```bash
-     docker compose up -d postgres
+     docker compose -f docker-compose.local-db.yml up -d
      ```
 2. Navegue até a pasta do backend:
    ```bash
@@ -71,7 +71,7 @@ ProjetoBarber/
    ```bash
    sudo ./scripts/setup-firewall.sh
    ```
-2. Copie `.env.example` para `.env` na raiz do projeto (`chmod 600 .env`) e preencha `APP_DOMAIN`, `DB_PASSWORD`, `JWT_SECRET`, `GESTOR_SENHA`, `INTERNAL_PROXY_SECRET` e `CORS_ALLOWED_ORIGINS` (HTTPS). Opcional, mas recomendado: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` e `MAIL_FROM` para o "Esqueci minha senha" enviar e-mail (sem SMTP, o Gestor gera o link de redefinição na aba **Acessos** e envia por WhatsApp).
+2. Copie `.env.example` para `.env` na raiz do projeto (`chmod 600 .env`) e preencha `APP_DOMAIN`, `APP_BASE_URL`, `DB_PASSWORD`, `JWT_SECRET`, `GESTOR_SENHA`, `INTERNAL_PROXY_SECRET` e `CORS_ALLOWED_ORIGINS` (HTTPS). Opcional, mas recomendado: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` e `MAIL_FROM` para o "Esqueci minha senha" enviar e-mail (sem SMTP, o Gestor gera o link de redefinição na aba **Acessos** e envia por WhatsApp).
 3. Suba toda a stack (Caddy TLS Proxy + PostgreSQL 16 + Backend Java 21 + Web Next.js 15 Standalone):
    ```bash
    docker compose up -d --build
@@ -88,8 +88,8 @@ chmod +x scripts/backup-postgres.sh scripts/restore-postgres.sh
 ```
 Para restauração controlada, utilize [`scripts/restore-postgres.sh`](scripts/restore-postgres.sh).
 
-### 6. Segurança e Integração Contínua (CI/CD)
-- **CI (`.github/workflows/ci.yml`):** Executa testes Java 21 (unitários + Testcontainers PostgreSQL 16), validação/build/audit do Web, typecheck do Mobile, varredura de segredos (**Gitleaks**), lint de Dockerfiles (**Hadolint**) e análise SCA/IaC (**Trivy**).
+### 6. Segurança, Operação e Integração Contínua (CI/CD)
+- **CI (`.github/workflows/ci.yml`):** Executa testes Java 21 (unitários + Testcontainers PostgreSQL 16), validação/build/audit do Web, typecheck do Mobile, varredura de segredos (**Gitleaks**), lint de scripts (**ShellCheck**) e Dockerfiles (**Hadolint**), além de análise SCA/IaC e de imagens (**Trivy**), com varredura semanal agendada.
 - **SAST (`.github/workflows/codeql.yml`):** Análise estática CodeQL para Java e TypeScript/JavaScript.
-- **Diretrizes e Release:** Consulte [`SECURITY.md`](SECURITY.md) e [`docs/RELEASE-CHECKLIST.md`](docs/RELEASE-CHECKLIST.md).
+- **Diretrizes, Release e Operação:** Consulte [`SECURITY.md`](SECURITY.md), [`docs/RELEASE-CHECKLIST.md`](docs/RELEASE-CHECKLIST.md) e [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 

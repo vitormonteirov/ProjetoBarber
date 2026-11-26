@@ -542,16 +542,30 @@ class AgendamentoServiceTest {
     @DisplayName("Deve normalizar e-mail e usar consulta case-insensitive ao listar agendamentos")
     void deveNormalizarEmailAoListarAgendamentos() {
         var pageable = org.springframework.data.domain.PageRequest.of(0, 10);
-        when(agendamentoRepository.findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc("carlos@barber.com", pageable))
-                .thenReturn(org.springframework.data.domain.Page.empty(pageable));
-        when(agendamentoRepository.findByClienteEmailIgnoreCaseOrderByDataHoraDesc("joao@barber.com", pageable))
-                .thenReturn(org.springframework.data.domain.Page.empty(pageable));
+        var asc = org.springframework.data.domain.PageRequest.of(0, 10,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "dataHora"));
+        var desc = org.springframework.data.domain.PageRequest.of(0, 10,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "dataHora"));
+        when(agendamentoRepository.findByBarbeiroEmailIgnoreCase("carlos@barber.com", asc))
+                .thenReturn(org.springframework.data.domain.Page.empty(asc));
+        when(agendamentoRepository.findByClienteEmailIgnoreCase("joao@barber.com", desc))
+                .thenReturn(org.springframework.data.domain.Page.empty(desc));
 
         agendamentoService.listarPorBarbeiroEmailDTO("  CARLOS@Barber.COM  ", pageable);
         agendamentoService.listarPorClienteEmailDTO("  JoAo@Barber.Com ", pageable);
 
-        verify(agendamentoRepository).findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc("carlos@barber.com", pageable);
-        verify(agendamentoRepository).findByClienteEmailIgnoreCaseOrderByDataHoraDesc("joao@barber.com", pageable);
+        // Sem ?sort= explícito, a ordem padrão é aplicada no Pageable (e não fixada na query).
+        verify(agendamentoRepository).findByBarbeiroEmailIgnoreCase("carlos@barber.com", asc);
+        verify(agendamentoRepository).findByClienteEmailIgnoreCase("joao@barber.com", desc);
+    }
+
+    @Test
+    @DisplayName("Sort explícito do cliente (?sort=) deve prevalecer sobre a ordem padrão")
+    void sortExplicitoDevePrevalecer() {
+        var sorted = org.springframework.data.domain.PageRequest.of(0, 10,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "status"));
+        assertEquals(sorted, AgendamentoService.comOrdenacaoPadrao(sorted,
+                org.springframework.data.domain.Sort.by("dataHora")));
     }
 
     @Test

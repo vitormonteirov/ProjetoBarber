@@ -30,12 +30,27 @@ public class ClienteController {
     @PreAuthorize("hasRole('GESTOR')")
     public ResponseEntity<Page<ClienteResponseDTO>> listar(
             @RequestParam(defaultValue = "true") boolean apenasAtivos,
+            @RequestParam(required = false) String busca,
             @PageableDefault(size = 10) Pageable pageable) {
         PageableSortValidator.validate(pageable, ALLOWED_SORT_FIELDS);
-        Page<ClienteModel> clientes = apenasAtivos
-                ? clienteService.listarAtivos(pageable)
-                : clienteService.listarTodos(pageable);
+        Page<ClienteModel> clientes;
+        if (busca != null && !busca.isBlank()) {
+            clientes = clienteService.buscar(busca, apenasAtivos, pageable);
+        } else {
+            clientes = apenasAtivos
+                    ? clienteService.listarAtivos(pageable)
+                    : clienteService.listarTodos(pageable);
+        }
         return ResponseEntity.ok(clientes.map(clienteMapper::toResponseDTO));
+    }
+
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('CLIENTE')")
+    public ResponseEntity<ClienteResponseDTO> meuPerfil(@AuthenticationPrincipal UserDetails userDetails) {
+        dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.requireAuthenticated(userDetails);
+        ClienteModel cliente = clienteService.buscarPorEmail(userDetails.getUsername())
+                .orElseThrow(() -> new ResourceNotFoundException("Perfil de cliente não encontrado."));
+        return ResponseEntity.ok(clienteMapper.toResponseDTO(cliente));
     }
 
     @GetMapping("/{id}")
@@ -65,10 +80,20 @@ public class ClienteController {
         return ResponseEntity.ok(clienteMapper.toResponseDTO(model));
     }
 
+    /**
+     * Reativa um cliente desativado pelo Gestor. Recusa (409) cadastros anonimizados por autoexclusão
+     * LGPD. Não restaura agendamentos cancelados nem sessões antigas.
+     */
+    @PatchMapping("/{id}/reativar")
+    @PreAuthorize("hasRole('GESTOR')")
+    public ResponseEntity<ClienteResponseDTO> reativar(@PathVariable Long id) {
+        return ResponseEntity.ok(clienteMapper.toResponseDTO(clienteService.reativar(id)));
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('GESTOR')")
-    public ResponseEntity<Void> excluir(@PathVariable Long id) {
-        clienteService.excluir(id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<dev.vitor.barbearia.ProjetoBarber.notificacao.DesativacaoResultadoDTO> excluir(@PathVariable Long id) {
+        // 200 com a lista de agendamentos cancelados em cascata (o Gestor precisa avisar o cliente)
+        return ResponseEntity.ok(clienteService.excluir(id));
     }
 }

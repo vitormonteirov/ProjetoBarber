@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Calculator,
@@ -19,12 +19,12 @@ import {
   formatDateTimeBR,
   getTodayIsoLocal,
 } from '@shared/utils/formatters';
-import { catalogoApi, gestorApi } from '@/lib/api/endpoints';
+import { catalogoApi, gestorApi, listarHistoricoCompleto } from '@/lib/api/endpoints';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState, LoadingCards } from '@/components/ui/StateFeedback';
 import { useToast } from '@/components/ui/Toast';
 
-type PresetPeriodo = 'hoje' | '7dias' | 'mes' | 'tudo' | 'custom';
+type PresetPeriodo = 'hoje' | '7dias' | 'mes' | '12meses' | 'custom';
 
 function getFirstDayOfMonthIso(): string {
   const now = new Date();
@@ -44,6 +44,13 @@ function getDaysAgoIso(daysAgo: number): string {
 
 function formatPaymentLabel(fp: string): string {
   return FORMA_PAGAMENTO_LABEL[fp as keyof typeof FORMA_PAGAMENTO_LABEL] ?? fp;
+}
+
+const HISTORICO_PAGE_SIZE = 50;
+
+/** Decimal no padrão pt-BR (vírgula) para o CSV separado por ";" abrir somável no Excel brasileiro. */
+function decimalPtBr(valor: unknown): string {
+  return Number(valor || 0).toFixed(2).replace(".", ",");
 }
 
 export function FinanceiroTab() {
@@ -68,16 +75,24 @@ export function FinanceiroTab() {
     queryFn: () => gestorApi.obterRelatorio(dataInicio, dataFim),
   });
 
+  // Histórico paginado de verdade (antes só a página 0, até 100 registros, era exibida sem aviso).
+  const [historicoPagina, setHistoricoPagina] = useState(0);
+  const [exportandoCsv, setExportandoCsv] = useState(false);
+  useEffect(() => {
+    setHistoricoPagina(0);
+  }, [dataInicio, dataFim, filtroBarbeiroId, filtroServicoId]);
+
+  const filtrosHistorico = {
+    dataInicio,
+    dataFim,
+    barbeiroId: filtroBarbeiroId ? Number(filtroBarbeiroId) : null,
+    servicoId: filtroServicoId ? Number(filtroServicoId) : null,
+  };
+
   const historicoQuery = useQuery({
-    queryKey: ['gestor', 'historico', dataInicio, dataFim, filtroBarbeiroId, filtroServicoId],
-    queryFn: () =>
-      gestorApi.listarHistorico({
-        dataInicio,
-        dataFim,
-        barbeiroId: filtroBarbeiroId ? Number(filtroBarbeiroId) : null,
-        servicoId: filtroServicoId ? Number(filtroServicoId) : null,
-        size: 100,
-      }),
+    queryKey: ['gestor', 'historico', dataInicio, dataFim, filtroBarbeiroId, filtroServicoId, historicoPagina],
+    queryFn: () => gestorApi.listarHistorico({ ...filtrosHistorico, page: historicoPagina, size: HISTORICO_PAGE_SIZE }),
+    placeholderData: (anterior) => anterior,
   });
 
   const barbeirosQuery = useQuery({
@@ -184,8 +199,10 @@ export function FinanceiroTab() {
     } else if (novoPreset === '7dias') {
       setDataInicio(getDaysAgoIso(6));
       setDataFim(hoje);
-    } else if (novoPreset === 'tudo') {
-      setDataInicio('2020-01-01');
+    } else if (novoPreset === '12meses') {
+      // O backend limita relatórios a 366 dias (GestorDashboardService.MAX_DIAS_RELATORIO);
+      // "desde 2020" passou a responder 400. 365 dias atrás até hoje = 366 dias inclusivos.
+      setDataInicio(getDaysAgoIso(365));
       setDataFim(hoje);
     } else {
       setDataInicio(getFirstDayOfMonthIso());
@@ -193,8 +210,22 @@ export function FinanceiroTab() {
     }
   }
 
-  function handleExportarCsv() {
-    const itens = historicoQuery.data?.content ?? [];
+  async function handleExportarCsv() {
+    if (exportandoCsv) return;
+    setExportandoCsv(true);
+    let itens: Awaited<ReturnType<typeof listarHistoricoCompleto>>['itens'];
+    let truncado = false;
+    try {
+      // Exporta TODAS as páginas do filtro atual, não só a página exibida na tela.
+      const resultado = await listarHistoricoCompleto(filtrosHistorico);
+      itens = resultado.itens;
+      truncado = resultado.truncado;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Falha ao gerar o CSV.', 'error');
+      return;
+    } finally {
+      setExportandoCsv(false);
+    }
     if (itens.length === 0) {
       showToast('Não há registros no histórico atual para exportar.', 'info');
       return;
@@ -228,9 +259,9 @@ export function FinanceiroTab() {
         h.barbeiroNome,
         h.servicoNome,
         h.formaPagamento,
-        Number(h.valorPago || 0).toFixed(2),
-        Number(h.percentualComissao || 0).toFixed(2),
-        Number(h.valorComissao || 0).toFixed(2),
+        decimalPtBr(h.valorPago),
+        decimalPtBr(h.percentualComissao),
+        decimalPtBr(h.valorComissao),
       ]
         .map(escaparCsv)
         .join(';'),
@@ -247,7 +278,14 @@ export function FinanceiroTab() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    showToast('Relatório CSV exportado com sucesso!');
+    if (truncado) {
+      showToast(
+        `CSV exportado com os primeiros ${itens.length} registros (limite de segurança). Reduza o período para exportar o restante.`,
+        'info',
+      );
+    } else {
+      showToast(`Relatório CSV exportado com ${itens.length} registro(s).`);
+    }
   }
 
   const rel = relatorioQuery.data;
@@ -266,7 +304,7 @@ export function FinanceiroTab() {
                   { id: 'hoje', label: 'Hoje' },
                   { id: '7dias', label: 'Últimos 7 dias' },
                   { id: 'mes', label: 'Este Mês' },
-                  { id: 'tudo', label: 'Todo o Histórico' },
+                  { id: '12meses', label: 'Últimos 12 meses' },
                 ] as const
               ).map((p) => {
                 const active = preset === p.id;
@@ -460,9 +498,10 @@ export function FinanceiroTab() {
 
                       {b.servicos && b.servicos.length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-1.5">
+                          {/* Valores agrupados por combo/serviço principal: "Corte + Barba" aparece como uma linha própria com o total do combo. */}
                           {b.servicos.map((s) => (
                             <span
-                              key={s.servicoId}
+                              key={`${s.servicoId ?? "avulso"}-${s.servicoNome}`}
                               className="rounded-md border border-slate-700 bg-[#0E131F] px-2 py-0.5 text-xs text-slate-200"
                             >
                               {s.servicoNome}: <strong>{s.quantidade}x</strong> ({formatCurrencyBRL(s.totalPago)})
@@ -609,12 +648,13 @@ export function FinanceiroTab() {
             </select>
 
             <select
-              aria-label="Filtrar histórico por serviço"
+              aria-label="Filtrar histórico por serviço principal (combos entram pelo primeiro serviço)"
+              title="Combos (ex.: Corte + Barba) são registrados pelo serviço principal com o valor total do combo."
               value={filtroServicoId}
               onChange={(e) => setFiltroServicoId(e.target.value)}
               className="min-h-[44px] rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100"
             >
-              <option value="">Todos os serviços</option>
+              <option value="">Todos os serviços (combos pelo serviço principal)</option>
               {servicosOpcoes.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.nome}
@@ -622,7 +662,7 @@ export function FinanceiroTab() {
               ))}
             </select>
 
-            <Button variant="secondary" onClick={handleExportarCsv}>
+            <Button variant="secondary" onClick={handleExportarCsv} loading={exportandoCsv}>
               <Download className="h-4 w-4" aria-hidden="true" />
               Exportar CSV
             </Button>
@@ -690,14 +730,14 @@ export function FinanceiroTab() {
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-800 text-xs uppercase text-slate-300">
-                    <th className="px-3 py-3 font-semibold">Data / Hora</th>
-                    <th className="px-3 py-3 font-semibold">Cliente</th>
-                    <th className="px-3 py-3 font-semibold">Barbeiro</th>
-                    <th className="px-3 py-3 font-semibold">Serviço</th>
-                    <th className="px-3 py-3 font-semibold">Pagamento</th>
-                    <th className="px-3 py-3 font-semibold">Pago</th>
-                    <th className="px-3 py-3 font-semibold">%</th>
-                    <th className="px-3 py-3 font-semibold">Comissão</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Data / Hora</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Cliente</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Barbeiro</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Serviço</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Pagamento</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Pago</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">%</th>
+                    <th scope="col" className="px-3 py-3 font-semibold">Comissão</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
@@ -733,6 +773,44 @@ export function FinanceiroTab() {
                 </tbody>
               </table>
             </div>
+
+            {(() => {
+              const meta = historicoQuery.data?.page;
+              const totalPaginas = meta?.totalPages ?? 1;
+              const totalRegistros = meta?.totalElements ?? historicoItens.length;
+              if (totalPaginas <= 1) {
+                return (
+                  <p className="mt-3 text-xs text-slate-400">{totalRegistros} registro(s) no período.</p>
+                );
+              }
+              return (
+                <nav
+                  aria-label="Paginação do histórico"
+                  className="mt-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <p className="text-xs text-slate-300" aria-live="polite">
+                    Página <strong>{historicoPagina + 1}</strong> de <strong>{totalPaginas}</strong> •{' '}
+                    {totalRegistros} registro(s)
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="secondary"
+                      disabled={historicoPagina === 0 || historicoQuery.isFetching}
+                      onClick={() => setHistoricoPagina((p) => Math.max(0, p - 1))}
+                    >
+                      Anterior
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={historicoPagina + 1 >= totalPaginas || historicoQuery.isFetching}
+                      onClick={() => setHistoricoPagina((p) => p + 1)}
+                    >
+                      Próxima
+                    </Button>
+                  </div>
+                </nav>
+              );
+            })()}
           </>
         )}
       </section>

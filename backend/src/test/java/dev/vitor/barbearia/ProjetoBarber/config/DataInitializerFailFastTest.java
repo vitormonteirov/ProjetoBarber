@@ -112,11 +112,39 @@ class DataInitializerFailFastTest {
     }
 
     @Test
-    @DisplayName("Perfil prod deve iniciar normalmente quando todos os segredos, proxy secret e CORS são fortes")
+    @DisplayName("Perfil prod deve rejeitar APP_BASE_URL inseguro (HTTP/localhost/vazio) e CORS com apenas vírgulas")
+    void prodDeveRejeitarBaseUrlInseguroECorsApenasVirgulas() {
+        // CORS composto apenas por vírgulas/espaços
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, " , , ", "https://tenoriosbarber.com.br"));
+
+        // APP_BASE_URL vazio, HTTP cleartext ou localhost/127.0.0.1
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, PROD_CORS, ""));
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, PROD_CORS, "http://tenoriosbarber.com.br"));
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, PROD_CORS, "https://localhost:3000"));
+        assertThrows(IllegalStateException.class, () -> DataInitializer.validarConfiguracaoSeguranca(
+                true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                STRONG_PASS, STRONG_JWT, "gestor@barber.com", STRONG_PASS,
+                true, STRONG_PROXY_SECRET, PROD_CORS, "https://127.0.0.1:3000"));
+    }
+
+    @Test
+    @DisplayName("Perfil prod deve iniciar normalmente quando todos os segredos, proxy secret, CORS e APP_BASE_URL são fortes")
     void prodDeveAceitarSegredosFortes() {
         assertDoesNotThrow(() -> DataInitializer.validarConfiguracaoSeguranca(
                 true, false, "jdbc:postgresql://postgres:5432/barber_db",
                 STRONG_PASS, STRONG_JWT, "gestor@tenoriosbarber.com", STRONG_PASS,
-                true, STRONG_PROXY_SECRET, PROD_CORS));
+                true, STRONG_PROXY_SECRET, PROD_CORS, "https://tenoriosbarber.com.br"));
     }
 }
