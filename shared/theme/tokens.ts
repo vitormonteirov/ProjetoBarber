@@ -41,6 +41,8 @@ export const colors = {
   warningBg: 'rgba(245, 158, 11, 0.14)',
 
   danger: '#EF4444',
+  /** Fundo sólido para texto branco (botões de perigo): red-600, contraste 4.83:1 (WCAG AA). */
+  dangerSolid: '#DC2626',
   dangerText: '#F87171',
   dangerBg: 'rgba(239, 68, 68, 0.14)',
 } as const;

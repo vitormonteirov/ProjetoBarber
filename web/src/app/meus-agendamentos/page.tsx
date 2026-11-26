@@ -114,7 +114,7 @@ export default function MeusAgendamentosPage() {
           </div>
           <Link
             href="/agendar"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
           >
             <CalendarPlus className="h-4 w-4" aria-hidden="true" />
             Novo Agendamento
@@ -237,7 +237,7 @@ export default function MeusAgendamentosPage() {
             action={
               <Link
                 href="/agendar"
-                className="inline-flex min-h-[44px] items-center rounded-[10px] bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-500"
+                className="inline-flex min-h-[44px] items-center rounded-[10px] bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 Agendar agora
               </Link>

@@ -1,16 +1,39 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Mail, Phone, User } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { getDefaultRouteForRole, useAuth } from '@/features/auth/auth-context';
+import { resolverDestinoInterno } from '@/lib/safe-redirect';
+import type { Role } from '@shared/types/api';
 
 type AuthMode = 'login' | 'register';
 
+function resolveSafeNextRoute(nextParam: string | null, role: Role): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+  return resolverDestinoInterno(nextParam, origin) ?? getDefaultRouteForRole(role);
+}
+
 export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto flex max-w-md flex-col px-4 py-10 sm:py-14">
+          <div className="h-[420px] animate-pulse rounded-[18px] border border-slate-800 bg-[#0E131F]" />
+        </div>
+      }
+    >
+      <LoginPageContent />
+    </Suspense>
+  );
+}
+
+function LoginPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get('next');
   const { user, isHydrated, login, registrar } = useAuth();
 
   const [mode, setMode] = useState<AuthMode>('login');
@@ -23,9 +46,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isHydrated && user) {
-      router.replace(getDefaultRouteForRole(user.role));
+      router.replace(resolveSafeNextRoute(nextParam, user.role));
     }
-  }, [isHydrated, user, router]);
+  }, [isHydrated, user, router, nextParam]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -50,7 +73,7 @@ export default function LoginPage() {
               telefone: telefoneDigitos,
             });
 
-      router.replace(getDefaultRouteForRole(loggedUser.role));
+      router.replace(resolveSafeNextRoute(nextParam, loggedUser.role));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao autenticar.');
     } finally {
@@ -146,7 +169,7 @@ export default function LoginPage() {
                     value={nome}
                     onChange={(e) => setNome(e.target.value)}
                     placeholder="Ex: Lucas Silva"
-                    className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+                    className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                   />
                 </div>
               </div>
@@ -172,7 +195,7 @@ export default function LoginPage() {
                     value={telefone}
                     onChange={(e) => setTelefone(e.target.value)}
                     placeholder="(11) 99999-8888"
-                    className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+                    className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                   />
                 </div>
               </div>
@@ -200,7 +223,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="seu@email.com"
-                className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+                className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
               />
             </div>
           </div>
@@ -226,7 +249,7 @@ export default function LoginPage() {
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 placeholder="Mínimo 8 caracteres"
-                className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+                className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] py-2.5 pl-10 pr-4 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
               />
             </div>
             {mode === 'login' && (

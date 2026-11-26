@@ -14,6 +14,11 @@ const jakarta = Plus_Jakarta_Sans({
   display: 'swap',
 });
 
+// Renderização dinâmica obrigatória: a CSP com nonce (src/middleware.ts) exige que o HTML seja gerado
+// por requisição para o Next.js aplicar o nonce aos scripts. Páginas estáticas do build ficariam sem
+// nonce e seriam bloqueadas pelo navegador.
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: "Tenório's Barbearia | Agendamento e Gestão",
   description:
@@ -28,9 +33,17 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className={jakarta.variable}>
       <body className="min-h-screen flex flex-col bg-[#080A0F] text-slate-50">
+        <a
+          href="#conteudo-principal"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-[10px] focus:bg-blue-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+        >
+          Pular para o conteúdo principal
+        </a>
         <Providers>
           <Navbar />
-          <main className="flex-1">{children}</main>
+          <main id="conteudo-principal" tabIndex={-1} className="flex-1 focus:outline-none">
+            {children}
+          </main>
           <footer className="border-t border-slate-800 bg-[#080A0F] py-6 text-center text-xs text-slate-400">
             <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-2 px-4">
               <span className="text-slate-300">

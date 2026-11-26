@@ -13,6 +13,8 @@ import type {
   ClienteResponseDTO,
   ConcluirAtendimentoDTO,
   CriarBarbeiroUserDTO,
+  DadosTitularLgpdDTO,
+  DesativacaoResultadoDTO,
   ExpedienteDiaResponseDTO,
   ExpedienteSemanalDTO,
   FeriadoDTO,
@@ -93,12 +95,24 @@ export const catalogoApi = {
     return page.content ?? [];
   },
 
+  /**
+   * Indicador de conectividade da Navbar. Usa o healthcheck leve do próprio Next.js (/api/health),
+   * que não toca o backend nem o PostgreSQL: o polling periódico em todas as abas abertas não
+   * deve gerar consultas ao banco.
+   */
   verificarConexao: async (): Promise<boolean> => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return false;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
     try {
-      await apiRequest<PageResponse<ServicoResponseDTO>>('/servicos?size=1', { timeoutMs: 2500 });
-      return true;
+      const response = await fetch('/api/health', { cache: 'no-store', signal: controller.signal });
+      return response.ok;
     } catch {
       return false;
+    } finally {
+      clearTimeout(timer);
     }
   },
 };
@@ -133,6 +147,10 @@ export const agendamentoApi = {
     }),
 
   minhaFidelidade: () => apiRequest<FidelidadeClienteDTO>('/clientes/me/fidelidade'),
+
+  meuPerfil: () => apiRequest<ClienteResponseDTO>('/clientes/me'),
+
+  exportarMeusDados: () => apiRequest<DadosTitularLgpdDTO>('/clientes/me/exportar'),
 };
 
 export const barbeiroApi = {
@@ -292,8 +310,9 @@ export const gestorApi = {
       body: dto,
     }),
 
+  /** Retorna os agendamentos futuros cancelados em cascata, para o Gestor avisar os clientes. */
   desativarBarbeiro: (id: number) =>
-    apiRequest<void>(`/barbeiros/${id}`, {
+    apiRequest<DesativacaoResultadoDTO>(`/barbeiros/${id}`, {
       method: 'DELETE',
     }),
 
@@ -322,4 +341,71 @@ export const gestorApi = {
     const res = await apiRequest<PageResponse<ClienteResponseDTO>>(`/clientes?${params.toString()}`);
     return res.content ?? [];
   },
+
+  /** Busca clientes ativos por nome, e-mail ou telefone (mín. 2 caracteres), sem o teto dos 100 primeiros. */
+  buscarClientes: async (termo: string, size = 20): Promise<PageResponse<ClienteResponseDTO>> => {
+    const params = new URLSearchParams({
+      apenasAtivos: 'true',
+      busca: termo.trim(),
+      size: String(Math.min(50, size)),
+      sort: 'nome,asc',
+    });
+    return apiRequest<PageResponse<ClienteResponseDTO>>(`/clientes?${params.toString()}`);
+  },
+
+  /**
+   * Lista paginada de clientes (aba Clientes do Gestor), ordenada por nome. Com `termo` (mín. 2
+   * caracteres) busca por nome, e-mail ou telefone; `apenasAtivos=false` inclui desativados.
+   */
+  listarClientesPagina: (filtros: { termo?: string; apenasAtivos: boolean; page: number; size?: number }) => {
+    const params = new URLSearchParams({
+      apenasAtivos: String(filtros.apenasAtivos),
+      page: String(Math.max(0, filtros.page)),
+      size: String(Math.min(50, filtros.size ?? 20)),
+      sort: 'nome,asc',
+    });
+    const termo = filtros.termo?.trim();
+    if (termo && termo.length >= 2) params.set('busca', termo);
+    return apiRequest<PageResponse<ClienteResponseDTO>>(`/clientes?${params.toString()}`);
+  },
+
+  /**
+   * Reativa cliente desativado pelo Gestor (409 se já ativo ou se foi excluído pelo titular via LGPD).
+   * Não restaura agendamentos cancelados; o cliente precisa entrar de novo.
+   */
+  reativarCliente: (id: number) =>
+    apiRequest<ClienteResponseDTO>(`/clientes/${id}/reativar`, {
+      method: 'PATCH',
+    }),
+
+  /** Desativa o cliente e sua conta; retorna os agendamentos futuros cancelados para o Gestor avisar. */
+  desativarCliente: (id: number) =>
+    apiRequest<DesativacaoResultadoDTO>(`/clientes/${id}`, {
+      method: 'DELETE',
+    }),
 };
+
+/** Teto de segurança para exportações que percorrem todas as páginas (100 itens x 100 páginas). */
+const MAX_PAGINAS_EXPORTACAO = 100;
+
+/**
+ * Percorre TODAS as páginas do histórico com os mesmos filtros (o CSV antes exportava só a página 0,
+ * no máximo 100 registros, sem avisar). Retorna também se o teto de segurança foi atingido.
+ */
+export async function listarHistoricoCompleto(filtros: {
+  dataInicio?: string;
+  dataFim?: string;
+  barbeiroId?: number | null;
+  servicoId?: number | null;
+}): Promise<{ itens: AtendimentoHistoricoResponseDTO[]; truncado: boolean }> {
+  const itens: AtendimentoHistoricoResponseDTO[] = [];
+  let page = 0;
+  let totalPages = 1;
+  while (page < totalPages && page < MAX_PAGINAS_EXPORTACAO) {
+    const res = await gestorApi.listarHistorico({ ...filtros, page, size: 100 });
+    itens.push(...(res.content ?? []));
+    totalPages = res.page?.totalPages ?? 1;
+    page += 1;
+  }
+  return { itens, truncado: page < totalPages };
+}

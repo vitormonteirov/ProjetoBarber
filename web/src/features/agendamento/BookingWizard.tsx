@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,6 +22,7 @@ import {
   formatDateBR,
   formatDateTimeBR,
   formatTimeBR,
+  generateIdempotencyKey,
   getTodayIsoLocal,
   getTomorrowIsoLocal,
   getIsoLocalDaysAhead,
@@ -129,6 +130,22 @@ export function BookingWizard({
     [selectedServicos],
   );
 
+  // Chave de idempotência estável por intenção de reserva (resetada ao alterar seleção ou concluir)
+  const intentFingerprint = `${selectedBarbeiro?.id ?? ''}|${servicoIds.join(',')}|${selectedDateIso}|${selectedTime}`;
+  const idempotencyRef = useRef<{ fingerprint: string; key: string }>({
+    fingerprint: '',
+    key: '',
+  });
+  const getOrCreateIdempotencyKey = () => {
+    if (idempotencyRef.current.fingerprint !== intentFingerprint || !idempotencyRef.current.key) {
+      idempotencyRef.current = {
+        fingerprint: intentFingerprint,
+        key: generateIdempotencyKey(),
+      };
+    }
+    return idempotencyRef.current.key;
+  };
+
   const slotsQuery = useQuery({
     queryKey: ['disponibilidade', selectedBarbeiro?.id, servicoIds, selectedDateIso],
     queryFn: () =>
@@ -173,15 +190,20 @@ export function BookingWizard({
       }
 
       const horaIso = selectedTime.length === 5 ? `${selectedTime}:00` : selectedTime;
-      return agendamentoApi.criar({
-        barbeiroId: selectedBarbeiro.id,
-        servicoId: servicoIds[0],
-        servicoIds,
-        dataHora: `${selectedDateIso}T${horaIso}`,
-        ...(activeUser.role === 'ROLE_GESTOR' ? { nomeNaoUsuario: activeUser.nome } : {}),
-      });
+      const idempotencyKey = getOrCreateIdempotencyKey();
+      return agendamentoApi.criar(
+        {
+          barbeiroId: selectedBarbeiro.id,
+          servicoId: servicoIds[0],
+          servicoIds,
+          dataHora: `${selectedDateIso}T${horaIso}`,
+          ...(activeUser.role === 'ROLE_GESTOR' ? { nomeNaoUsuario: activeUser.nome } : {}),
+        },
+        idempotencyKey,
+      );
     },
     onSuccess: (created) => {
+      idempotencyRef.current = { fingerprint: '', key: '' };
       setSubmitError(null);
       setTicket(created);
       showToast('Agendamento confirmado com sucesso!');
@@ -414,7 +436,7 @@ export function BookingWizard({
                 />
               )}
               {barbeirosQuery.isSuccess && barbeirosQuery.data.length > 0 && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Escolha o profissional">
                   {barbeirosQuery.data.map((barbeiro) => {
                     const selected = selectedBarbeiro?.id === barbeiro.id;
                     return (
@@ -526,7 +548,7 @@ export function BookingWizard({
                     max={maxDateIso}
                     value={selectedDateIso}
                     onChange={(e) => e.target.value && handleChangeDate(e.target.value)}
-                    className="min-h-[44px] rounded-[10px] border border-slate-700 bg-[#141C2E] px-3.5 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+                    className="min-h-[44px] rounded-[10px] border border-slate-700 bg-[#141C2E] px-3.5 text-sm text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                   />
                 </div>
               </div>
@@ -737,7 +759,7 @@ export function BookingWizard({
                               value={nome}
                               onChange={(e) => setNome(e.target.value)}
                               placeholder="Ex: Lucas Silva"
-                              className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none"
+                              className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                             />
                           </div>
                         </div>
@@ -755,7 +777,7 @@ export function BookingWizard({
                               value={telefone}
                               onChange={(e) => setTelefone(e.target.value)}
                               placeholder="(11) 99999-8888"
-                              className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none"
+                              className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                             />
                           </div>
                         </div>
@@ -776,7 +798,7 @@ export function BookingWizard({
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="seu@email.com"
-                          className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none"
+                          className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                         />
                       </div>
                     </div>
@@ -795,7 +817,7 @@ export function BookingWizard({
                           value={senha}
                           onChange={(e) => setSenha(e.target.value)}
                           placeholder="Mínimo 8 caracteres"
-                          className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none"
+                          className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                         />
                       </div>
                     </div>
@@ -933,7 +955,7 @@ export function BookingWizard({
                 <Link
                   href="/meus-agendamentos"
                   onClick={() => setTicket(null)}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
                 >
                   Ver meus horários
                 </Link>

@@ -5,6 +5,9 @@ on:
     branches: [ main, master, 'sec/**' ]
   pull_request:
     branches: [ main, master ]
+  schedule:
+    # Varredura semanal proativa de dependências, imagens base e scripts (segunda-feira 06:00 UTC)
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read
@@ -67,6 +70,10 @@ jobs:
         working-directory: web
         run: npm run lint
 
+      - name: Unit tests (Vitest + Testing Library)
+        working-directory: web
+        run: npm test
+
       - name: Next.js production build
         working-directory: web
         run: npm run build
@@ -120,13 +127,16 @@ jobs:
           GITLEAKS_CONFIG: .gitleaks.toml
 
   container-iac-scan:
-    name: Security - Dockerfile Lint & Trivy IaC/SCA Scan
+    name: Security - Dockerfile/Shell Lint & Trivy IaC/SCA Scan
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Lint operational shell scripts (ShellCheck)
+        run: shellcheck -S warning scripts/*.sh
 
       - name: Lint backend/Dockerfile (Hadolint)
         uses: hadolint/hadolint-action@v3.1.0
