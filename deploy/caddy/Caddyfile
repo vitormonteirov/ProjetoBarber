@@ -2,10 +2,35 @@
 	# Desabilita API administrativa local para reduzir superfície de ataque
 	admin off
 	email {$ACME_EMAIL:admin@tenoriosbarber.com.br}
+
+	# Resolução do IP real do cliente ({client_ip}).
+	# - DNS direto (padrão): nenhum proxy confiável; {client_ip} = IP TCP da conexão.
+	# - Atrás da Cloudflare (proxy laranja): defina CADDY_TRUSTED_PROXIES no .env com as faixas
+	#   oficiais da Cloudflare (https://www.cloudflare.com/ips/). Só conexões vindas dessas faixas
+	#   têm o CF-Connecting-IP aceito; de qualquer outra origem o header é ignorado (anti-spoofing).
+	servers {
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+		client_ip_headers CF-Connecting-IP
+	}
 }
 
 {$APP_DOMAIN} {
 	encode zstd gzip
+
+	# Access log JSON na borda (stdout -> rotação do driver json-file do Docker: 10 MB x 5).
+	# Credenciais e cookies são removidos antes de gravar.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>X-Internal-Proxy-Secret delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
 
 	# Limite de payload na borda (complementa RequestSizeLimitFilter e proxy Next.js)
 	request_body {
@@ -32,12 +57,14 @@
 	@blocked path /actuator/* /swagger-ui* /v3/api-docs* /.env* /.git*
 	respond @blocked 404
 
-	# Encaminha exclusivamente para o container web (Next.js standalone)
-	# Sobrescreve headers de IP para impedir spoofing por clientes externos
+	# Encaminha exclusivamente para o container web (Next.js standalone).
+	# O Caddy é a ÚNICA fonte do IP do cliente: X-Real-IP/X-Forwarded-For são sobrescritos com
+	# {client_ip} (já resolvido via trusted_proxies acima) e o CF-Connecting-IP original é removido,
+	# então o Next.js e o RateLimitingFilter nunca confiam em header enviado pelo cliente.
 	reverse_proxy web:3000 {
 		header_up -CF-Connecting-IP
-		header_up X-Real-IP {remote_host}
-		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {client_ip}
+		header_up X-Forwarded-For {client_ip}
 		header_up X-Forwarded-Proto {scheme}
 		transport http {
 			dial_timeout 5s

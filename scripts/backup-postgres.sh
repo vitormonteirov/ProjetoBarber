@@ -46,6 +46,32 @@ trap cleanup EXIT
 mkdir -p -m 700 "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
 
+# Impede duas execuções simultâneas (cron sobreposto ou execução manual durante o cron).
+LOCK_FILE="${BACKUP_DIR}/.backup.lock"
+exec 9>"${LOCK_FILE}"
+if ! flock -n 9; then
+  echo "[$(date -Iseconds)] ERRO: Outro backup já está em execução (lock: ${LOCK_FILE})." >&2
+  exit 1
+fi
+
+# Dead-man's switch opcional (ex.: Healthchecks.io): avisa se o backup falhar OU deixar de rodar.
+HEALTHCHECK_URL="${BACKUP_HEALTHCHECK_URL:-$(read_env_var BACKUP_HEALTHCHECK_URL "${ENV_FILE}")}"
+ping_healthcheck() {
+  local suffix="$1"
+  if [[ -n "${HEALTHCHECK_URL}" ]] && command -v curl >/dev/null 2>&1; then
+    curl -fsS -m 10 --retry 3 -o /dev/null "${HEALTHCHECK_URL}${suffix}" || true
+  fi
+}
+on_exit() {
+  local status=$?
+  cleanup
+  if [[ ${status} -ne 0 ]]; then
+    ping_healthcheck "/fail"
+  fi
+}
+trap on_exit EXIT
+ping_healthcheck "/start"
+
 cd "${PROJECT_ROOT}"
 echo "[$(date -Iseconds)] Iniciando backup do banco '${DB_NAME}'..."
 
@@ -83,7 +109,9 @@ else
 fi
 
 chmod 600 "${FINAL_FILE}"
-sha256sum "${FINAL_FILE}" > "${FINAL_FILE}.sha256"
+# Caminho RELATIVO no .sha256: permite verificar com `sha256sum -c` após baixar o backup
+# do remoto (rclone) para qualquer outro diretório.
+(cd "$(dirname "${FINAL_FILE}")" && sha256sum "$(basename "${FINAL_FILE}")") > "${FINAL_FILE}.sha256"
 chmod 600 "${FINAL_FILE}.sha256"
 
 echo "[$(date -Iseconds)] Backup concluído e verificado: ${FINAL_FILE}"
@@ -121,3 +149,4 @@ fi
 # Remove backups e checksums mais antigos que RETENTION_DAYS dias
 find "${BACKUP_DIR}" -maxdepth 1 -type f \( -name "barber_db_*.sql.gz" -o -name "barber_db_*.sql.gz.age" -o -name "barber_db_*.sha256" \) -mtime +"${RETENTION_DAYS}" -delete
 echo "[$(date -Iseconds)] Limpeza concluída (retenção: ${RETENTION_DAYS} dias)."
+ping_healthcheck ""

@@ -15,6 +15,8 @@ services:
     environment:
       APP_DOMAIN: "${APP_DOMAIN:?Defina APP_DOMAIN no arquivo .env (ex.: tenoriosbarber.com.br)}"
       ACME_EMAIL: ${ACME_EMAIL:-admin@tenoriosbarber.com.br}
+      # Vazio/padrão = DNS direto. Atrás da Cloudflare: faixas oficiais da CF separadas por espaço.
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/32}
       TZ: America/Sao_Paulo
     ports:
       - "80:80"
@@ -103,6 +105,13 @@ services:
       INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:?Defina INTERNAL_PROXY_SECRET (>= 32 bytes) no arquivo .env}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Defina CORS_ALLOWED_ORIGINS (HTTPS) no arquivo .env}
       MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-65536}
+      # Ajustes operacionais documentados no .env.example (antes eram ignorados pelo Compose)
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_AUTH_PER_MINUTE: ${RATE_LIMIT_AUTH_PER_MINUTE:-15}
+      RATE_LIMIT_API_PER_MINUTE: ${RATE_LIMIT_API_PER_MINUTE:-120}
+      AGENDAMENTO_MAX_FUTUROS_POR_CLIENTE: ${AGENDAMENTO_MAX_FUTUROS_POR_CLIENTE:-2}
+      AGENDAMENTO_JANELA_MAXIMA_DIAS: ${AGENDAMENTO_JANELA_MAXIMA_DIAS:-45}
+      JWT_MAX_SESSION_DAYS: ${JWT_MAX_SESSION_DAYS:-14}
       # Recuperação de senha: links enviados apontam para o domínio público
       APP_BASE_URL: https://${APP_DOMAIN:?Defina APP_DOMAIN no arquivo .env}
       # E-mail transacional (opcional). Sem SMTP_HOST, o "Esqueci minha senha" não envia e-mail;
@@ -127,6 +136,9 @@ services:
     mem_limit: 768m
     cpus: 1.5
     pids_limit: 256
+    # Maior que spring.lifecycle.timeout-per-shutdown-phase (20s): o padrão do Docker (10s)
+    # mandava SIGKILL no meio do graceful shutdown, matando requisições em andamento.
+    stop_grace_period: 30s
     logging: *default-logging
 
   web:
@@ -144,7 +156,6 @@ services:
       PORT: "3000"
       BACKEND_URL: http://backend:8080
       INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:?Defina INTERNAL_PROXY_SECRET (>= 32 bytes) no arquivo .env}
-      TRUST_CLOUDFLARE_HEADERS: ${TRUST_CLOUDFLARE_HEADERS:-false}
       MAX_PROXY_BODY_BYTES: ${MAX_PROXY_BODY_BYTES:-131072}
     expose:
       - "3000"
@@ -161,6 +172,7 @@ services:
     mem_limit: 384m
     cpus: 0.75
     pids_limit: 128
+    stop_grace_period: 15s
     logging: *default-logging
 
 networks:
