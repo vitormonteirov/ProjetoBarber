@@ -43,7 +43,7 @@
 | **TanStack React Query** | `^5.62.0` | Cache assíncrono (sem retry em 4xx; limpo em logout/401/troca de conta) |
 | **Lucide React** | `^0.468.0` | Ícones |
 | **ESLint** | `^9.16.0` | `eslint-config-next` `^15.1.0` |
-| **Vitest** | `^3` (+ `jsdom` `^26`, `@testing-library/react` `^16`) | `npm test` — testes unitários de `apiRequest` e `Dialog` (rodam no CI) |
+| **Vitest** | `^5` (+ `jsdom` `^26`, `@testing-library/react` `^16`; config em `vitest.config.mts` com JSX via Oxc) | `npm test` — testes unitários e de componentes (rodam no CI) |
 
 ### Mobile (`mobile/package.json`)
 | Componente | Versão Atual | Observações |
