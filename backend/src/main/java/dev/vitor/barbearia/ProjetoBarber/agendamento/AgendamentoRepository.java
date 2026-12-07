@@ -36,6 +36,13 @@ public interface AgendamentoRepository extends JpaRepository<AgendamentoModel, L
     @Query("SELECT a FROM AgendamentoModel a WHERE a.id = :id")
     Optional<AgendamentoModel> findByIdWithLock(@Param("id") Long id);
 
+    /**
+     * Lê (sem lock) apenas o barbeiro do agendamento, para que a remarcação possa travar primeiro o
+     * barbeiro e só depois o agendamento — mesma ordem usada na criação e na desativação.
+     */
+    @Query("SELECT a.barbeiro.id FROM AgendamentoModel a WHERE a.id = :id")
+    Optional<Long> findBarbeiroIdById(@Param("id") Long id);
+
     @EntityGraph(attributePaths = {"cliente", "barbeiro", "servico"})
     Optional<AgendamentoModel> findByIdempotencyKey(String idempotencyKey);
 

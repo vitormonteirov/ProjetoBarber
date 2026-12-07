@@ -589,9 +589,21 @@ public class AgendamentoService {
 
     @Transactional
     public AgendamentoModel alterarHorarioPeloBarbeiroOuGestor(Long agendamentoId, String emailSolicitante, boolean isGestor, AlterarHorarioDTO dto) {
+        // Ordem de locks canônica: BARBEIRO -> AGENDAMENTO (igual a agendar() e à desativação do barbeiro).
+        // Travar o agendamento antes do barbeiro criava espera circular com uma criação/desativação
+        // concorrente na mesma agenda (deadlock detectado pelo PostgreSQL ou timeout de 5s no lock).
+        Long barbeiroId = agendamentoRepository.findBarbeiroIdById(agendamentoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
+        // Lock pessimista na agenda do barbeiro para evitar sobreposições concorrentes
+        BarbeiroModel barbeiro = barbeiroService.buscarPorIdComLock(barbeiroId)
+                .orElseThrow(() -> new ResourceNotFoundException("Barbeiro não encontrado com ID: " + barbeiroId));
+
         AgendamentoModel agendamento = agendamentoRepository.findByIdWithLock(agendamentoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agendamento não encontrado com ID: " + agendamentoId));
         inicializarRelacionamentos(agendamento);
+        if (agendamento.getBarbeiro() == null || !barbeiroId.equals(agendamento.getBarbeiro().getId())) {
+            throw new ConflictException("O agendamento foi alterado por outra operação. Atualize a agenda e tente novamente.");
+        }
 
         String emailBarbeiro = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(agendamento.getBarbeiro().getEmail());
         String emailNormalizado = dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.normalizeEmail(emailSolicitante);
@@ -602,10 +614,6 @@ public class AgendamentoService {
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
             throw new ConflictException("Apenas agendamentos com status AGENDADO podem ter o horário alterado.");
         }
-
-        // Lock pessimista na agenda do barbeiro para evitar sobreposições concorrentes
-        BarbeiroModel barbeiro = barbeiroService.buscarPorIdComLock(agendamento.getBarbeiro().getId())
-                .orElse(agendamento.getBarbeiro());
 
         int duracao = agendamento.getDuracaoTotalMinutos() != null
                 ? agendamento.getDuracaoTotalMinutos()

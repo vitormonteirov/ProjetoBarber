@@ -70,7 +70,17 @@ public class LoginAttemptService {
         if (attempts.size() >= MAX_TRACKED_ACCOUNTS && !attempts.containsKey(key)) {
             evictExpired(now);
             if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
-                attempts.clear();
+                // Nunca descarta bloqueios ativos (antes: attempts.clear(), que liberava de uma vez
+                // todas as contas travadas — um atacante enchia o mapa com e-mails aleatórios para
+                // destravar a conta-alvo). Sacrifica só contadores de falha sem bloqueio vigente.
+                evictUnlocked(now);
+            }
+            if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
+                // Mapa ocupado só por bloqueios vigentes: não rastreia a nova conta (o rate limit por
+                // IP continua valendo) em vez de crescer sem limite ou soltar bloqueios existentes.
+                log.warn("[AUTH LOCKOUT] Limite de {} contas rastreadas atingido; falha não registrada para {}",
+                        MAX_TRACKED_ACCOUNTS, SecurityUtils.maskEmail(key));
+                return;
             }
         }
         attempts.compute(key, (k, existing) -> {
@@ -104,12 +114,20 @@ public class LoginAttemptService {
         attempts.entrySet().removeIf(e -> e.getValue().isExpired(now, lockDuration));
     }
 
+    private void evictUnlocked(Instant now) {
+        attempts.entrySet().removeIf(e -> !e.getValue().isLockedAt(now));
+    }
+
     private record AttemptState(int failures, Instant lastFailureAt, Instant lockedUntil) {
         boolean isExpired(Instant now, Duration lockDuration) {
             if (lockedUntil != null) {
                 return !now.isBefore(lockedUntil);
             }
             return lastFailureAt.plus(lockDuration).isBefore(now);
+        }
+
+        boolean isLockedAt(Instant now) {
+            return lockedUntil != null && now.isBefore(lockedUntil);
         }
     }
 }

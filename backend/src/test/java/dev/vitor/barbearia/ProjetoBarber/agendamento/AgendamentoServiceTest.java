@@ -143,6 +143,7 @@ class AgendamentoServiceTest {
         LocalDateTime novoHorario = horarioFuturo.plusHours(2);
         AlterarHorarioDTO dto = new AlterarHorarioDTO(novoHorario, "Cliente solicitou via WhatsApp");
 
+        when(agendamentoRepository.findBarbeiroIdById(5L)).thenReturn(Optional.of(1L));
         when(agendamentoRepository.findByIdWithLock(5L)).thenReturn(Optional.of(agendamento));
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
         when(agendamentoRepository.existsConflitoHorarioBarbeiroIgnorandoId(eq(1L), eq(novoHorario), any(), eq(StatusAgendamento.AGENDADO), eq(5L))).thenReturn(false);
@@ -153,6 +154,11 @@ class AgendamentoServiceTest {
 
         assertEquals(novoHorario, resultado.getDataHora());
         assertTrue(resultado.getNotaAlteracao().contains("Alterado pelo Gestor"));
+
+        // Ordem de locks canônica (barbeiro -> agendamento) para não gerar deadlock com agendar()/desativação
+        var ordem = inOrder(barbeiroService, agendamentoRepository);
+        ordem.verify(barbeiroService).buscarPorIdComLock(1L);
+        ordem.verify(agendamentoRepository).findByIdWithLock(5L);
     }
 
     @Test

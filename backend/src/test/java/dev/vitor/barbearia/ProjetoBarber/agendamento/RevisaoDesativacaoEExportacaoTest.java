@@ -102,7 +102,7 @@ class RevisaoDesativacaoEExportacaoTest {
         UsuarioRepository usuarioRepo = mock(UsuarioRepository.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         BarbeiroModel barbeiro = BarbeiroModel.builder().id(5L).nome("Carlos").ativo(true).build();
-        when(barbeiroRepo.findById(5L)).thenReturn(Optional.of(barbeiro));
+        when(barbeiroRepo.findByIdWithLock(5L)).thenReturn(Optional.of(barbeiro));
 
         // Simula o listener síncrono do Spring adicionando um cancelado ao evento publicado
         doAnswer(inv -> {

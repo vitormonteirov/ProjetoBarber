@@ -22,6 +22,8 @@ import java.util.List;
 @Slf4j
 public class SecurityFilter extends OncePerRequestFilter {
 
+    static final String REFRESH_PATH = "/api/auth/refresh";
+
     private final TokenService tokenService;
     private final SessaoUsuarioRepository sessaoUsuarioRepository;
     private final ProblemDetailResponseWriter problemWriter;
@@ -69,7 +71,11 @@ public class SecurityFilter extends OncePerRequestFilter {
                         || !isPerfilVinculadoAtivo(usuario, row)
                         || payload.tokenVersion() != usuario.getTokenVersionSeguro()
                         // Token já trocado por outro no /refresh (rotação): o antigo deixa de valer.
-                        || rotacaoSessaoRegistry.isSubstituido(payload.jti())) {
+                        // Exceção: no próprio POST /api/auth/refresh ele segue até o AuthController,
+                        // que detecta o reuso (REUSO_DETECTADO) e revoga todas as sessões da conta.
+                        // Barrá-lo aqui tornava essa detecção inalcançável: o atacante recebia 401,
+                        // mas o token rotacionado que ele (ou a vítima) já obteve continuava válido.
+                        || (rotacaoSessaoRegistry.isSubstituido(payload.jti()) && !isRefresh(request))) {
                     log.warn("[SECURITY FILTER] Bloqueio imediato de token pertencente a usuário inativo/revogado: {}",
                             dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils.maskEmail(email));
                     SecurityContextHolder.clearContext();
@@ -91,6 +97,10 @@ public class SecurityFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    static boolean isRefresh(HttpServletRequest request) {
+        return "POST".equalsIgnoreCase(request.getMethod()) && REFRESH_PATH.equals(request.getRequestURI());
     }
 
     private static boolean isPerfilVinculadoAtivo(UsuarioModel usuario, Object[] row) {

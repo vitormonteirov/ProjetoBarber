@@ -195,7 +195,10 @@ public class BarbeiroService {
      */
     @Transactional
     public dev.vitor.barbearia.ProjetoBarber.notificacao.DesativacaoResultadoDTO excluir(Long id) {
-        BarbeiroModel barbeiro = barbeiroRepository.findById(id)
+        // Mesmo lock que agendar()/remarcar/bloquear usam: sem ele, uma reserva criada em paralelo
+        // (que viu o barbeiro ainda ativo) podia ser gravada depois que o listener de desativação já
+        // tinha listado os agendamentos futuros, sobrando um agendamento órfão na agenda desativada.
+        BarbeiroModel barbeiro = barbeiroRepository.findByIdWithLock(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Barbeiro não encontrado com ID: " + id));
         barbeiro.setAtivo(false);
         barbeiroRepository.save(barbeiro);

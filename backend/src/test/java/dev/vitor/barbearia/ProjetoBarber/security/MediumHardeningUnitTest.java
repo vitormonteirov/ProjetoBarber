@@ -152,6 +152,26 @@ class MediumHardeningUnitTest {
     }
 
     @Test
+    @DisplayName("LoginAttemptService não libera bloqueios ativos quando o mapa enche (flood de e-mails aleatórios)")
+    void loginAttemptServiceNaoLiberaBloqueiosAoEncherMapa() {
+        Clock fixo = Clock.fixed(FIXED_INSTANT, ZONE_BRASILIA);
+        LoginAttemptService service = new LoginAttemptService(fixo, 5, 15);
+        String alvo = "vitima@barber.com";
+        for (int i = 0; i < 5; i++) {
+            service.registrarFalha(alvo);
+        }
+        assertThrows(LockedException.class, () -> service.verificarNaoBloqueado(alvo));
+
+        // Atacante enche o mapa (limite 10.000) com e-mails descartáveis
+        for (int i = 0; i < 12_000; i++) {
+            service.registrarFalha("lixo" + i + "@spam.com");
+        }
+
+        assertThrows(LockedException.class, () -> service.verificarNaoBloqueado(alvo),
+                "O bloqueio da conta-alvo não pode ser apagado pela evicção do mapa");
+    }
+
+    @Test
     @DisplayName("SenhaPolicyValidator deve bloquear senhas curtas, >72 bytes UTF-8, repetitivas e fracas")
     void senhaPolicyValidatorDeveAplicarPoliticaCompleta() {
         assertThrows(BusinessRuleException.class, () -> SenhaPolicyValidator.validar("1234567"));
