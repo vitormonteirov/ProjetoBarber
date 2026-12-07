@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
@@ -19,14 +20,16 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 /**
  * Filtro de proteção contra sobrecarga (DoS / Brute-Force / BCrypt CPU Exhaustion).
- * Aplica janelas deslizantes de 1 minuto por IP, diferenciando rotas sensíveis de
- * autenticação (/api/auth/**) das demais rotas da API (/api/**).
+ * Aplica janelas deslizantes de 1 minuto por IP, diferenciando as rotas sensíveis
+ * que validam credenciais (login, registro, senha, exclusão de conta) das demais rotas da API
+ * (/api/**, incluindo /api/auth/refresh e /api/auth/logout). Preflight OPTIONS não é contado.
  *
  * Quando a requisição chega por um proxy reverso confiável (ex.: container Next.js/Nginx em rede
  * privada ou loopback), resolve o IP real do cliente a partir de X-Forwarded-For / X-Real-IP
@@ -41,6 +44,13 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static final long WINDOW_MS = 60_000L;
     private static final int MAX_TRACKED_IPS = 10_000;
+    private static final Set<String> CREDENTIAL_ROUTES = Set.of(
+            "/api/auth/login",
+            "/api/auth/registrar",
+            "/api/auth/esqueci-senha",
+            "/api/auth/redefinir-senha",
+            "/api/auth/alterar-senha",
+            "/api/auth/excluir-conta");
     private static final Pattern IPV4_LITERAL_PATTERN = Pattern.compile(
             "^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$");
     private static final Pattern IPV6_SYNTAX_PATTERN = Pattern.compile("^[0-9a-fA-F:]{2,45}$");
@@ -91,7 +101,14 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return;
         }
 
-        boolean isAuthRoute = uri.startsWith("/api/auth/");
+        // Preflight CORS não executa lógica de negócio nem BCrypt: não consome cota (vários
+        // aparelhos no mesmo Wi-Fi/NAT da barbearia compartilham o mesmo IP público).
+        if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        boolean isAuthRoute = isCredentialRoute(uri);
         int limit = isAuthRoute ? authLimitPerMinute : apiLimitPerMinute;
         String bucketType = isAuthRoute ? "AUTH" : "API";
         String clientIp = resolveClientIp(request);
@@ -140,6 +157,16 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Rotas que validam credenciais (BCrypt) ou disparam e-mail: alvos de brute force/abuso e,
+     * portanto, sujeitas à cota estrita. /api/auth/refresh e /api/auth/logout ficam no balde geral
+     * da API: são chamadas automaticamente por sessões já autenticadas (renovação silenciosa) e,
+     * contadas aqui, gerariam 429 falsos para clientes e barbeiros atrás do mesmo IP NAT.
+     */
+    static boolean isCredentialRoute(String uri) {
+        return CREDENTIAL_ROUTES.contains(uri.endsWith("/") ? uri.substring(0, uri.length() - 1) : uri);
     }
 
     public void resetBuckets() {

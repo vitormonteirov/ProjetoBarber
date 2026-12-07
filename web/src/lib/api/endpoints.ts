@@ -96,7 +96,8 @@ export const catalogoApi = {
   },
 
   /**
-   * Indicador de conectividade da Navbar. Usa o healthcheck leve do próprio Next.js (/api/health),
+   * Indicador de conectividade da Navbar. Usa o healthcheck leve do próprio Next.js (/api/health,
+   * e não o /api/health/ready do monitoramento externo),
    * que não toca o backend nem o PostgreSQL: o polling periódico em todas as abas abertas não
    * deve gerar consultas ao banco.
    */

@@ -18,7 +18,8 @@ docker compose ps
 
 ### Verificação Rápida Pós-Deploy (Smoke Check)
 ```bash
-curl -fsSI "https://${APP_DOMAIN}/api/health"          # deve retornar 200 OK e Cache-Control: no-store
+curl -fsSI "https://${APP_DOMAIN}/api/health"          # liveness do web: 200 OK e Cache-Control: no-store
+curl -fsS  "https://${APP_DOMAIN}/api/health/ready"    # readiness: 200 {"status":"ok"} só com backend + PostgreSQL de pé
 curl -sS -o /dev/null -w "%{http_code}\n" "https://${APP_DOMAIN}/actuator/health"  # deve retornar 404
 docker compose logs --tail=80 backend web caddy
 ```
@@ -91,7 +92,7 @@ Enquanto um provedor SMTP não estiver configurado:
 
 ## 7. Monitoramento e Métricas
 
-- **Uptime externo:** cadastre `https://<APP_DOMAIN>/api/health` no UptimeRobot/BetterStack (plano grátis, intervalo de 1–5 min) ou num container Uptime Kuma.
+- **Uptime externo:** cadastre `https://<APP_DOMAIN>/api/health/ready` (responde `503` se o backend ou o PostgreSQL caírem; resultado em cache de 10s) no UptimeRobot/BetterStack (plano grátis, intervalo de 1–5 min) ou num container Uptime Kuma.
 - **Access log da borda:** `docker compose logs caddy` (JSON; `Authorization`/`Cookie` são removidos).
 - **Métricas Prometheus:** `GET /actuator/prometheus` no backend, acessível **somente** de redes internas Docker/loopback (bloqueado no Caddy e fora do proxy `/api/**`). Para coletar, adicione um Prometheus/Grafana Agent na rede `app_net`. Teste rápido na VPS:
   `docker compose exec web wget -qO- http://backend:8080/actuator/prometheus | grep barber_`

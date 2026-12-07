@@ -41,6 +41,7 @@ Execute esta lista **antes de cada deploy em produção** na VPS. Nenhum item cr
 
 ## 4. Validação Pós-Deploy (Smoke Tests)
 - [ ] `https://<APP_DOMAIN>/api/health` responde `200 OK` com `Cache-Control: no-store`.
+- [ ] `https://<APP_DOMAIN>/api/health/ready` responde `200` com `{"status":"ok","backend":"up"}` e está cadastrado no monitor de uptime.
 - [ ] `https://<APP_DOMAIN>/actuator/health` retorna `404` pela borda Caddy.
 - [ ] `https://<APP_DOMAIN>/api/..%2factuator%2fhealth` retorna `400` ou `404` (path traversal bloqueado).
 - [ ] Login, agendamento, cancelamento e logout (`POST /api/auth/logout`) validados; token antigo retorna `401` após logout.

@@ -185,6 +185,40 @@ class AppSecHardeningUnitTest {
     }
 
     @Test
+    @DisplayName("RateLimitingFilter: refresh, logout e OPTIONS não consomem a cota estrita de credenciais")
+    void rateLimitingFilterSoContaRotasDeCredencialNaCotaEstrita() throws Exception {
+        RateLimitingFilter filter = new RateLimitingFilter();
+        ReflectionTestUtils.setField(filter, "enabled", true);
+        ReflectionTestUtils.setField(filter, "authLimitPerMinute", 2);
+        ReflectionTestUtils.setField(filter, "apiLimitPerMinute", 100);
+        ReflectionTestUtils.setField(filter, "trustForwardedHeaders", false);
+        ReflectionTestUtils.setField(filter, "proxySecret", "");
+        FilterChain chain = mock(FilterChain.class);
+
+        for (String[] rota : new String[][] {
+                {"POST", "/api/auth/refresh"}, {"POST", "/api/auth/logout"}, {"OPTIONS", "/api/auth/login"},
+                {"POST", "/api/auth/refresh"}, {"POST", "/api/auth/logout"}, {"OPTIONS", "/api/auth/login"}}) {
+            MockHttpServletRequest req = new MockHttpServletRequest(rota[0], rota[1]);
+            req.setRemoteAddr("203.0.113.10");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus(), rota[0] + " " + rota[1]);
+        }
+
+        // A cota de login (2/min) continua intacta e é aplicada normalmente
+        int[] esperado = {200, 200, 429};
+        for (int status : esperado) {
+            MockHttpServletRequest login = new MockHttpServletRequest("POST", "/api/auth/login");
+            login.setRemoteAddr("203.0.113.10");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(login, res, chain);
+            assertEquals(status, res.getStatus());
+        }
+        assertTrue(RateLimitingFilter.isCredentialRoute("/api/auth/registrar/"));
+        assertFalse(RateLimitingFilter.isCredentialRoute("/api/auth/refresh"));
+    }
+
+    @Test
     @DisplayName("GlobalExceptionHandler trata 4xx corretamente, oculta detalhes SQL em 409/500 e suporta ObjectError")
     void globalExceptionHandlerNaoVazaDetalhesInternos() throws Exception {
         GlobalExceptionHandler handler = new GlobalExceptionHandler();
