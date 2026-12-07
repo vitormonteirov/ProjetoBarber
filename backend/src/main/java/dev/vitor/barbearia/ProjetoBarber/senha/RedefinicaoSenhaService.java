@@ -2,16 +2,19 @@ package dev.vitor.barbearia.ProjetoBarber.senha;
 
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
+import dev.vitor.barbearia.ProjetoBarber.security.SenhaPolicyValidator;
 import dev.vitor.barbearia.ProjetoBarber.usuario.Role;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioModel;
 import dev.vitor.barbearia.ProjetoBarber.usuario.UsuarioRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -47,17 +50,20 @@ public class RedefinicaoSenhaService {
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final TransactionTemplate transactionTemplate;
     private final String frontendBaseUrl;
     private final long validadeAutoatendimentoMinutos;
     private final long validadeGestorHoras;
     private final int maxSolicitacoesPorHora;
 
+    @Autowired
     public RedefinicaoSenhaService(
             UsuarioRepository usuarioRepository,
             TokenRedefinicaoSenhaRepository tokenRepository,
             PasswordEncoder passwordEncoder,
             ApplicationEventPublisher eventPublisher,
             Clock clock,
+            TransactionTemplate transactionTemplate,
             @Value("${app.frontend.base-url:http://localhost:3000}") String frontendBaseUrl,
             @Value("${app.senha.redefinicao.validade-minutos:30}") long validadeAutoatendimentoMinutos,
             @Value("${app.senha.redefinicao.validade-gestor-horas:24}") long validadeGestorHoras,
@@ -67,10 +73,25 @@ public class RedefinicaoSenhaService {
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
+        this.transactionTemplate = transactionTemplate;
         this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
         this.validadeAutoatendimentoMinutos = validadeAutoatendimentoMinutos;
         this.validadeGestorHoras = validadeGestorHoras;
         this.maxSolicitacoesPorHora = maxSolicitacoesPorHora;
+    }
+
+    public RedefinicaoSenhaService(
+            UsuarioRepository usuarioRepository,
+            TokenRedefinicaoSenhaRepository tokenRepository,
+            PasswordEncoder passwordEncoder,
+            ApplicationEventPublisher eventPublisher,
+            Clock clock,
+            String frontendBaseUrl,
+            long validadeAutoatendimentoMinutos,
+            long validadeGestorHoras,
+            int maxSolicitacoesPorHora) {
+        this(usuarioRepository, tokenRepository, passwordEncoder, eventPublisher, clock, null,
+                frontendBaseUrl, validadeAutoatendimentoMinutos, validadeGestorHoras, maxSolicitacoesPorHora);
     }
 
     /**
@@ -133,29 +154,54 @@ public class RedefinicaoSenhaService {
     }
 
     /** Valida o link e troca a senha. Revoga todas as sessões abertas do usuário. */
-    @Transactional
     public void redefinir(String token, String novaSenha) {
         if (token == null || token.isBlank()) {
             throw new BusinessRuleException(MENSAGEM_LINK_INVALIDO);
         }
-        LocalDateTime agora = LocalDateTime.now(clock);
-        TokenRedefinicaoSenhaModel registro = tokenRepository.findByTokenHashComLock(hash(token.trim()))
-                .filter(t -> t.isUtilizavel(agora))
-                .orElseThrow(() -> new BusinessRuleException(MENSAGEM_LINK_INVALIDO));
+        SenhaPolicyValidator.validar(novaSenha);
 
-        UsuarioModel usuario = usuarioRepository.findById(registro.getUsuarioId())
-                .filter(UsuarioModel::isEnabled)
-                .orElseThrow(() -> new BusinessRuleException(MENSAGEM_LINK_INVALIDO));
+        String tokenHash = hash(token.trim());
 
-        usuario.setSenha(passwordEncoder.encode(novaSenha));
-        usuario.incrementarTokenVersion();
-        usuarioRepository.save(usuario);
+        // Pré-validação barata (SHA-256 + leitura sem lock) ANTES do BCrypt: o endpoint é público, e
+        // calcular BCrypt para qualquer token inventado daria trabalho de CPU de graça a um atacante.
+        // A validação definitiva continua abaixo, sob lock pessimista, dentro da transação.
+        LocalDateTime agoraPreCheck = LocalDateTime.now(clock);
+        boolean tokenUtilizavel = tokenRepository.findByTokenHash(tokenHash)
+                .filter(t -> t.isUtilizavel(agoraPreCheck))
+                .isPresent();
+        if (!tokenUtilizavel) {
+            throw new BusinessRuleException(MENSAGEM_LINK_INVALIDO);
+        }
 
-        registro.setUsadoEm(agora);
-        tokenRepository.save(registro);
-        tokenRepository.invalidarAbertosDoUsuario(usuario.getId(), agora);
-        log.info("[SENHA] Senha redefinida via link ({}) para {}",
-                registro.getOrigem(), SecurityUtils.maskEmail(usuario.getEmail()));
+        // BCrypt fora da transação para não segurar lock pessimista/conexão JDBC durante o hashing
+        String novaSenhaHash = passwordEncoder.encode(novaSenha);
+
+        Runnable acao = () -> {
+            LocalDateTime agora = LocalDateTime.now(clock);
+            TokenRedefinicaoSenhaModel registro = tokenRepository.findByTokenHashComLock(tokenHash)
+                    .filter(t -> t.isUtilizavel(agora))
+                    .orElseThrow(() -> new BusinessRuleException(MENSAGEM_LINK_INVALIDO));
+
+            UsuarioModel usuario = usuarioRepository.findById(registro.getUsuarioId())
+                    .filter(UsuarioModel::isEnabled)
+                    .orElseThrow(() -> new BusinessRuleException(MENSAGEM_LINK_INVALIDO));
+
+            usuario.setSenha(novaSenhaHash);
+            usuario.incrementarTokenVersion();
+            usuarioRepository.save(usuario);
+
+            registro.setUsadoEm(agora);
+            tokenRepository.save(registro);
+            tokenRepository.invalidarAbertosDoUsuario(usuario.getId(), agora);
+            log.info("[SENHA] Senha redefinida via link ({}) para {}",
+                    registro.getOrigem(), SecurityUtils.maskEmail(usuario.getEmail()));
+        };
+
+        if (transactionTemplate == null) {
+            acao.run();
+        } else {
+            transactionTemplate.executeWithoutResult(status -> acao.run());
+        }
     }
 
     private String criarToken(UsuarioModel usuario, TokenRedefinicaoSenhaModel.Origem origem,

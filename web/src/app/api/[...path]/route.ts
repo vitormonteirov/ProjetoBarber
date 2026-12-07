@@ -141,12 +141,11 @@ async function proxyRequest(
     if (val) headers.set(key, val);
   }
 
-  // IP do cliente: somente X-Real-IP (sobrescrito pelo Caddy com o IP TCP real) ou CF-Connecting-IP
-  // quando explicitamente confiável. A cadeia X-Forwarded-For recebida NUNCA é repassada, pois um
-  // cliente poderia pré-injetar hops falsos para fugir do rate limiting por IP no backend.
-  const trustCloudflare = process.env.TRUST_CLOUDFLARE_HEADERS === 'true';
-  const cfIp = trustCloudflare ? req.headers.get('cf-connecting-ip')?.trim() : null;
-  const clientIp = cfIp || req.headers.get('x-real-ip')?.trim() || null;
+  // IP do cliente: somente X-Real-IP, sobrescrito pelo Caddy com {client_ip}. Atrás da Cloudflare,
+  // o próprio Caddy resolve o CF-Connecting-IP (apenas de faixas em CADDY_TRUSTED_PROXIES) e o remove
+  // antes de encaminhar; por isso o Next.js não lê CF-Connecting-IP. A cadeia X-Forwarded-For recebida
+  // NUNCA é repassada, pois um cliente poderia pré-injetar hops falsos para fugir do rate limiting.
+  const clientIp = req.headers.get('x-real-ip')?.trim() || null;
 
   if (clientIp && CLIENT_IP_PATTERN.test(clientIp)) {
     headers.set('x-forwarded-for', clientIp);

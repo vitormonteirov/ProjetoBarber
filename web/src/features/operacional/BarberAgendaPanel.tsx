@@ -56,6 +56,7 @@ export function BarberAgendaPanel({
   // Form Concluir
   const [valorPago, setValorPago] = useState('');
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>('PIX');
+  const [aplicarDescontoFidelidade, setAplicarDescontoFidelidade] = useState(false);
 
   // Form Reagendar
   const [novaData, setNovaData] = useState('');
@@ -106,6 +107,7 @@ export function BarberAgendaPanel({
     setSelectedItem(item);
     setValorPago(item.preco !== null && item.preco !== undefined ? Number(item.preco).toFixed(2) : '');
     setFormaPagamento('PIX');
+    setAplicarDescontoFidelidade(Boolean(item.clienteElegivelDescontoFidelidade));
     setActionKind('concluir');
   }
 
@@ -144,6 +146,9 @@ export function BarberAgendaPanel({
       return barbeiroApi.concluirAtendimento(selectedItem.id, {
         valorPago: parsedVal,
         formaPagamento,
+        descontoFidelidadeAplicado: selectedItem.clienteElegivelDescontoFidelidade
+          ? aplicarDescontoFidelidade
+          : false,
       });
     },
     onSuccess: () => {
@@ -676,6 +681,30 @@ export function BarberAgendaPanel({
               })}
             </div>
           </div>
+
+          {selectedItem?.clienteElegivelDescontoFidelidade && (
+            <label
+              htmlFor="concluir-fidelidade"
+              className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-sm text-emerald-100"
+            >
+              <input
+                id="concluir-fidelidade"
+                type="checkbox"
+                checked={aplicarDescontoFidelidade}
+                onChange={(e) => setAplicarDescontoFidelidade(e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-500"
+              />
+              <span>
+                <strong className="block font-bold text-emerald-200">
+                  Aplicar benefício de fidelidade (10ª visita)
+                </strong>
+                <span className="text-xs text-emerald-100/80">
+                  Registra no histórico/caixa que este atendimento recebeu a recompensa do cartão
+                  fidelidade.
+                </span>
+              </span>
+            </label>
+          )}
 
           <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <Button variant="ghost" onClick={closeModal}>

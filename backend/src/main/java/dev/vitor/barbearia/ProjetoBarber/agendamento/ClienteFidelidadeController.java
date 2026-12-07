@@ -26,4 +26,13 @@ public class ClienteFidelidadeController {
         }
         return ResponseEntity.ok(agendamentoService.obterFidelidadePorEmail(userDetails.getUsername()));
     }
+
+    @GetMapping("/me/exportar")
+    @PreAuthorize("hasRole('CLIENTE')")
+    public ResponseEntity<DadosTitularLgpdDTO> exportarMeusDados(@AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            throw new AccessDeniedException("Usuário não autenticado.");
+        }
+        return ResponseEntity.ok(agendamentoService.exportarDadosTitularLgpd(userDetails.getUsername()));
+    }
 }

@@ -6,8 +6,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -17,18 +17,19 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 /**
  * Filtro de proteção contra sobrecarga (DoS / Brute-Force / BCrypt CPU Exhaustion).
- * Aplica janelas deslizantes de 1 minuto por IP, diferenciando rotas sensíveis de
- * autenticação (/api/auth/**) das demais rotas da API (/api/**).
+ * Aplica janelas deslizantes de 1 minuto por IP, diferenciando as rotas sensíveis
+ * que validam credenciais (login, registro, senha, exclusão de conta) das demais rotas da API
+ * (/api/**, incluindo /api/auth/refresh e /api/auth/logout). Preflight OPTIONS não é contado.
  *
  * Quando a requisição chega por um proxy reverso confiável (ex.: container Next.js/Nginx em rede
  * privada ou loopback), resolve o IP real do cliente a partir de X-Forwarded-For / X-Real-IP
@@ -40,9 +41,18 @@ import java.util.regex.Pattern;
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     public static final String INTERNAL_PROXY_SECRET_HEADER = "X-Internal-Proxy-Secret";
+    /** Atributo de requisição com o IP real do cliente já validado por este filtro. */
+    public static final String CLIENT_IP_ATTRIBUTE = "barber.clientIp";
 
     private static final long WINDOW_MS = 60_000L;
     private static final int MAX_TRACKED_IPS = 10_000;
+    private static final Set<String> CREDENTIAL_ROUTES = Set.of(
+            "/api/auth/login",
+            "/api/auth/registrar",
+            "/api/auth/esqueci-senha",
+            "/api/auth/redefinir-senha",
+            "/api/auth/alterar-senha",
+            "/api/auth/excluir-conta");
     private static final Pattern IPV4_LITERAL_PATTERN = Pattern.compile(
             "^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$");
     private static final Pattern IPV6_SYNTAX_PATTERN = Pattern.compile("^[0-9a-fA-F:]{2,45}$");
@@ -62,7 +72,19 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     @Value("${app.security.ratelimit.proxy-secret:}")
     private String proxySecret;
 
+    private final ProblemDetailResponseWriter problemWriter;
+    private final java.time.Clock clock;
     private final Map<String, WindowCounter> counters = new ConcurrentHashMap<>();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RateLimitingFilter(ProblemDetailResponseWriter problemWriter, java.time.Clock clock) {
+        this.problemWriter = problemWriter != null ? problemWriter : ProblemDetailResponseWriter.createDefault();
+        this.clock = clock != null ? clock : java.time.Clock.systemUTC();
+    }
+
+    public RateLimitingFilter() {
+        this(ProblemDetailResponseWriter.createDefault(), java.time.Clock.systemUTC());
+    }
 
     @Override
     protected void doFilterInternal(
@@ -70,24 +92,35 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
 
-        if (!enabled) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
         String uri = request.getRequestURI();
         if (uri == null || !uri.startsWith("/api/")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        boolean isAuthRoute = uri.startsWith("/api/auth/");
+        // IP real resolvido uma única vez (com as mesmas regras anti-spoofing) e disponibilizado
+        // para outros componentes, como a detecção de reuso de token no /api/auth/refresh.
+        String clientIp = resolveClientIp(request);
+        request.setAttribute(CLIENT_IP_ATTRIBUTE, clientIp);
+
+        if (!enabled) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        // Preflight CORS não executa lógica de negócio nem BCrypt: não consome cota (vários
+        // aparelhos no mesmo Wi-Fi/NAT da barbearia compartilham o mesmo IP público).
+        if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        boolean isAuthRoute = isCredentialRoute(uri);
         int limit = isAuthRoute ? authLimitPerMinute : apiLimitPerMinute;
         String bucketType = isAuthRoute ? "AUTH" : "API";
-        String clientIp = resolveClientIp(request);
         String key = bucketType + ":" + clientIp;
 
-        long now = System.currentTimeMillis();
+        long now = clock.millis();
         if (counters.size() >= MAX_TRACKED_IPS && !counters.containsKey(key)) {
             evictExpiredEntries(now);
             if (counters.size() >= MAX_TRACKED_IPS) {
@@ -110,35 +143,36 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         response.setHeader("X-RateLimit-Remaining", String.valueOf(Math.max(0, limit - currentCount)));
 
         if (currentCount > limit) {
+            io.micrometer.core.instrument.Metrics.counter("barber.ratelimit.bloqueios", "escopo", isAuthRoute ? "auth" : "api").increment();
             log.warn("[RATE LIMIT] Bloqueio 429 para IP {} na rota {} ({}/{} req/min)",
                     clientIp, uri, currentCount, limit);
-            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
-            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
 
             String detail = isAuthRoute
                     ? "Muitas tentativas de autenticação em curto período. Aguarde " + retryAfterSeconds + " segundos antes de tentar novamente."
                     : "Limite de requisições excedido para proteção contra sobrecarga. Tente novamente em " + retryAfterSeconds + " segundos.";
 
-            String correlationId = org.slf4j.MDC.get(
-                    dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter.MDC_CORRELATION_ID_KEY);
-            String corrField = correlationId != null ? ",\"correlationId\":\"" + correlationId + "\"" : "";
-
-            String body = String.format(
-                    "{\"type\":\"https://barber.dev/errors/too-many-requests\","
-                            + "\"title\":\"Muitas Requisições (Rate Limit)\","
-                            + "\"status\":429,"
-                            + "\"detail\":\"%s\","
-                            + "\"message\":\"%s\","
-                            + "\"retryAfterSeconds\":%d,"
-                            + "\"timestamp\":\"%s\"%s}",
-                    detail, detail, retryAfterSeconds, Instant.now().toString(), corrField);
-            response.getWriter().write(body);
+            problemWriter.write(
+                    response,
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "https://barber.dev/errors/too-many-requests",
+                    "Muitas Requisições (Rate Limit)",
+                    detail,
+                    Map.of("retryAfterSeconds", retryAfterSeconds));
             return;
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Rotas que validam credenciais (BCrypt) ou disparam e-mail: alvos de brute force/abuso e,
+     * portanto, sujeitas à cota estrita. /api/auth/refresh e /api/auth/logout ficam no balde geral
+     * da API: são chamadas automaticamente por sessões já autenticadas (renovação silenciosa) e,
+     * contadas aqui, gerariam 429 falsos para clientes e barbeiros atrás do mesmo IP NAT.
+     */
+    static boolean isCredentialRoute(String uri) {
+        return CREDENTIAL_ROUTES.contains(uri.endsWith("/") ? uri.substring(0, uri.length() - 1) : uri);
     }
 
     public void resetBuckets() {
@@ -249,7 +283,8 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
     }
 
-    private static boolean isTrustedProxyIp(String ip) {
+    /** Loopback ou rede privada (RFC 1918, link-local, IPv6 ULA). Reutilizado pelo acesso ao /actuator/prometheus. */
+    static boolean isTrustedProxyIp(String ip) {
         if (!isValidIpLiteral(ip)) {
             return false;
         }

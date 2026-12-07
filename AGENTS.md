@@ -19,28 +19,31 @@
 ### Backend (`backend/pom.xml`, `backend/Dockerfile`, `.mvn/wrapper/maven-wrapper.properties`)
 | Componente | Versão Atual | Observações |
 | :--- | :--- | :--- |
-| **Java (JDK/JRE)** | `21` (`eclipse-temurin:21.0.13.1_2-*-alpine`) | Virtual Threads habilitadas (`spring.threads.virtual.enabled=true`), `exec` PID 1 e `app.jar` somente leitura |
-| **Spring Boot** | `4.1.1` | Não fazer downgrade sem necessidade; resolvido via Maven Central |
+| **Java (JDK/JRE)** | `21` (`eclipse-temurin:21.0.13.1_2-*-alpine`) | `MaxRAMPercentage=60` (folga de memória nativa no `mem_limit: 768m`), Virtual Threads habilitadas (`spring.threads.virtual.enabled=true`), `exec` PID 1 e `app.jar` somente leitura |
+| **Spring Boot** | `4.1.3` | Não fazer downgrade sem necessidade; resolvido via Maven Central |
 | **Apache Maven (Wrapper)** | `3.9.16` (`wrapperVersion=3.3.4`) | `distributionType=only-script` — usar `./mvnw` / `.\mvnw.cmd` |
 | **Apache Tomcat** | `11.0.26` | Overridden via `<tomcat.version>`; `server.forward-headers-strategy=none` |
 | **Logback** | `1.6.3` | Overridden via `<logback.version>` |
-| **Jackson BOM** | `3.1.7` | Overridden via `<jackson-bom.version>` |
-| **JJWT (`io.jsonwebtoken`)** | `0.12.6` | `jjwt-api`, `jjwt-impl`, `jjwt-jackson`; algoritmo fixado em `HS256` com `jti` e `tv` (`tokenVersion`) |
-| **Springdoc OpenAPI UI** | `3.2.0` | Compatível com Spring Boot 4.1; desabilitado por padrão em `prod` |
+| **Jackson BOM** | `3.1.9` | Overridden via `<jackson-bom.version>` |
+| **JJWT (`io.jsonwebtoken`)** | `0.12.7` | `jjwt-api`, `jjwt-impl`, `jjwt-jackson`; algoritmo fixado em `HS256` com `jti` e `tv` (`tokenVersion`) |
+| **Springdoc OpenAPI UI** | `3.2.1` | Compatível com Spring Boot 4.1; desabilitado por padrão em `prod` |
 | **PostgreSQL Driver / DB** | `postgresql` (runtime) / `postgres:16.8-alpine` | Todos os perfis (`dev`, `prod` e testes) utilizam PostgreSQL + Flyway (`ddl-auto=validate`) |
 | **Testcontainers** | `2.0.5` (`testcontainers-postgresql`, `spring-boot-testcontainers`) | Suítes de integração executam contra `postgres:16-alpine` real via Docker |
+| **ArchUnit** | `1.4.1` (`archunit-junit5`, test) | `ArquiteturaPacotesTest` garante no CI o grafo de pacotes acíclico e as folhas do DAG |
+| **Micrometer Prometheus** | gerenciado pelo Spring Boot (`micrometer-registry-prometheus`, runtime) | `/actuator/prometheus` só de redes internas Docker/loopback; `build-info` preenche `/actuator/info` |
 
 ### Web (`web/package.json`, `web/Dockerfile`)
 | Componente | Versão Atual | Observações |
 | :--- | :--- | :--- |
 | **Node.js (Docker)** | `22.23.5-alpine` | Multi-stage build com `output: 'standalone'`, usuário não-root, `/app` somente leitura e healthcheck em `/api/health` |
-| **Next.js** | `^15.1.0` | App Router + Route Handler proxy endurecido em `web/src/app/api/[...path]/route.ts` |
+| **Next.js** | `^15.1.0` | App Router + Route Handler proxy endurecido em `web/src/app/api/[...path]/route.ts`, `error.tsx` e `not-found.tsx` |
 | **React / React DOM** | `^19.0.0` | Tipos `@types/react` e `@types/react-dom` `^19.0.0` |
 | **TypeScript** | `^5.7.2` | `strict: true`, path alias `@/*` e `@shared/*` (`../shared/*`) |
 | **Tailwind CSS** | `^4.0.0` | Com `@tailwindcss/postcss` `^4.0.0` |
-| **TanStack React Query** | `^5.62.0` | Gerenciamento de cache/estado assíncrono (limpo em logout/401/troca de conta) |
+| **TanStack React Query** | `^5.62.0` | Cache assíncrono (sem retry em 4xx; limpo em logout/401/troca de conta) |
 | **Lucide React** | `^0.468.0` | Ícones |
 | **ESLint** | `^9.16.0` | `eslint-config-next` `^15.1.0` |
+| **Vitest** | `^5` (+ `jsdom` `^26`, `@testing-library/react` `^16`; config em `vitest.config.mts` com JSX via Oxc) | `npm test` — testes unitários e de componentes (rodam no CI) |
 
 ### Mobile (`mobile/package.json`)
 | Componente | Versão Atual | Observações |
@@ -62,50 +65,59 @@ O frontend legado em HTML/JS vanilla (`frontend/`) foi substituído por uma arqu
 
 ```text
 ProjetoBarber/
-├── backend/                  # API REST Java 21 + Spring Boot 4.1.1 + Flyway + PostgreSQL 16
+├── backend/                  # API REST Java 21 + Spring Boot 4.1.3 + Flyway + PostgreSQL 16
 │   ├── src/main/java/dev/vitor/barbearia/ProjetoBarber/
-│   │   ├── agendamento/      # Agendamento, BarbeiroAgendamentoController, ClienteFidelidadeController, Mapper, Events
-│   │   ├── auth/             # Login, registro, refresh, logout (revogação), alteração de senha
-│   │   ├── barbeiro/         # Catálogo público/gestor e bloqueios de agenda (BloqueioAgenda)
-│   │   ├── cliente/          # CRUD e proteção IDOR/BOLA (desacoplado de agendamento/histórico)
-│   │   ├── config/           # CORS (allowlist estrita), Async (MDC), OpenAPI, CorrelationIdFilter, DataInitializer
+│   │   ├── agendamento/      # Agendamento, BarbeiroAgendamentoController, ClienteFidelidadeController (/me/exportar), DesativacaoAgendamentoListener, ConflitoAgendaBarbeiroCheckerImpl
+│   │   ├── auth/             # Login (lockout), registro, refresh com rotação, logout (revogação), alteração de senha e ExclusaoContaService (orquestra a autoexclusão LGPD)
+│   │   ├── barbeiro/         # Catálogo público/gestor, bloqueios de agenda (BloqueioAgenda) e eventos de desativação
+│   │   ├── cliente/          # CRUD, busca (?busca=), GET /api/clientes/me e proteção IDOR/BOLA
+│   │   ├── config/           # TimeConfig (ZONE_BRASILIA, bean Clock, VIA_DTO, @EnableScheduling), CORS (allowlist estrita), Async (virtual threads + MDC), OpenAPI, CorrelationIdFilter, DataInitializer
 │   │   ├── exceptions/       # GlobalExceptionHandler (RFC 7807 ProblemDetail)
+│   │   ├── expediente/       # Expediente semanal por barbeiro e feriados (porta AgendamentosAtivosConsulta, impl. em agendamento/)
 │   │   ├── fidelidade/       # FidelidadePolicy e FidelidadeClienteDTO (política de selos/recompensa)
-│   │   ├── gestor/           # Dashboard, relatório por período, comissão, criação de barbeiros
+│   │   ├── gestor/           # Dashboard, relatório por período (máx. 366 dias), comissão, criação de barbeiros
 │   │   ├── historico/        # AtendimentoHistorico imutável (snapshot financeiro/fiscal) e FormaPagamento
-│   │   ├── security/         # SecurityConfigurations, SecurityFilter, TokenService, RateLimitingFilter, RequestSizeLimitFilter
+│   │   ├── notificacao/      # EmailService (SMTP opcional; log de conteúdo restrito estritamente a dev)
+│   │   ├── security/         # SecurityConfigurations, SecurityFilter, TokenService, RateLimitingFilter, RequestSizeLimitFilter, LoginAttemptService, SenhaPolicyValidator, ProblemDetailResponseWriter, SessaoUsuarioRepository (1 query por requisição), RotacaoSessaoRegistry
+│   │   ├── senha/            # Recuperação/redefinição de senha (retry com backoff + TokenRedefinicaoCleanupJob diário)
 │   │   ├── servico/          # Catálogo de serviços
 │   │   └── usuario/          # UsuarioModel (UserDetails + tokenVersion), Roles e SecurityUtils
 │   ├── src/main/resources/
-│   │   ├── application.properties       # Base comum PostgreSQL + Flyway (sem segredos de produção)
+│   │   ├── application.properties       # Base comum PostgreSQL + HikariCP (max=15) + Flyway + timezone America/Sao_Paulo
 │   │   ├── application-dev.properties   # Perfil dev (PostgreSQL local + Flyway + Swagger + defaults locais)
 │   │   ├── application-prod.properties  # Perfil prod (PostgreSQL + Flyway + Swagger off)
-│   │   └── db/migration/                # V1 a V15 (SQL PostgreSQL)
-│   └── src/test/                        # Suítes JUnit 5 (unitárias + AppSec + integração Testcontainers PostgreSQL 16)
+│   │   └── db/migration/                # V1 a V19 (SQL PostgreSQL com CHECK constraints de domínio)
+│   └── src/test/                        # Suítes JUnit 5 (unitárias + AppSec + MediumHardening + integração Testcontainers PostgreSQL 16)
 ├── shared/                   # Contratos e utilitários compartilhados entre web/ e mobile/
-│   ├── types/api.ts          # Interfaces TypeScript espelhando DTOs Java
+│   ├── types/api.ts          # Interfaces TypeScript espelhando DTOs Java (incluindo DadosTitularLgpdDTO)
 │   ├── theme/tokens.ts       # Design tokens Dark Luxury (WCAG AA)
-│   └── utils/formatters.ts   # Formatadores BRL, datas pt-BR, WhatsApp e parser RFC 7807 sanitizado
+│   └── utils/formatters.ts   # Formatadores BRL, datas em America/Sao_Paulo, WhatsApp, generateIdempotencyKey e parser RFC 7807
 ├── web/                      # Next.js 15 Standalone + Tailwind v4
-│   └── src/app/api/
-│       ├── [...path]/route.ts   # Proxy interno endurecido (anti path-traversal, timeout, body limit, no-store)
-│       └── health/route.ts      # Healthcheck leve (/api/health)
-├── mobile/                   # Expo Router + React Native
-├── deploy/caddy/Caddyfile    # Reverse proxy TLS automático (Let's Encrypt), HSTS e saneamento de headers
+│   └── src/app/
+│       ├── error.tsx / not-found.tsx  # Error Boundary global e página 404 estilizada
+│       └── api/
+│           ├── [...path]/route.ts     # Proxy interno endurecido (anti path-traversal, timeout, body limit, no-store)
+│           └── health/route.ts        # Liveness leve (/api/health: Docker + Navbar); health/ready/route.ts = readiness profundo (backend + PostgreSQL, cache 10s) p/ UptimeRobot
+├── mobile/                   # Expo Router + React Native (rotas em mobile/app/)
+├── deploy/caddy/Caddyfile    # Reverse proxy TLS automático (Let's Encrypt), HSTS, access log JSON sem credenciais e IP real via trusted_proxies (CADDY_TRUSTED_PROXIES p/ Cloudflare)
 ├── scripts/
 │   ├── backup-postgres.sh    # Dump pg_dump comprimido/verificado (+ suporte 'age') em /var/backups/projetobarber
 │   ├── restore-postgres.sh   # Restauração controlada com verificação SHA-256
-│   └── setup-firewall.sh     # Firewall UFW como código (somente 22/limit, 80 e 443)
-├── docs/RELEASE-CHECKLIST.md # Checklist de segurança e confiabilidade pré-deploy
+│   └── setup-firewall.sh     # Firewall UFW como código (22/limit, 80, 443 + aviso Docker vs UFW)
+├── docs/
+│   ├── RELEASE-CHECKLIST.md  # Checklist de segurança e confiabilidade pré-deploy
+│   └── RUNBOOK.md            # Runbook operacional (deploy, rollback, correlationId, rotação de segredos)
 ├── .github/workflows/
-│   ├── ci.yml                # Backend, Web, Mobile, npm audit, Gitleaks, Hadolint e Trivy
+│   ├── ci.yml                # Backend, Web, Mobile, npm audit, Gitleaks, ShellCheck, Hadolint, Trivy (com cron semanal)
 │   └── codeql.yml            # SAST CodeQL (Java e JS/TS)
 ├── .github/dependabot.yml    # Apenas alertas/PRs de segurança (open-pull-requests-limit: 0 para version updates)
 ├── .gitleaks.toml / .pre-commit-config.yaml
-├── docker-compose.yml        # Orquestração hardened (Caddy único na borda + redes internas)
-├── docker-compose.dev.yml    # Override local (bind 127.0.0.1 sem Caddy)
-├── SECURITY.md               # Diretrizes de segurança e runbook de rotação de segredos
-└── RELATORIO-LGPD.md         # Auditoria LGPD (itens P0 já remediados; P1-P3 documentados)
+├── docker-compose.yml          # Orquestração hardened (Caddy único na borda + redes internas)
+├── docker-compose.dev.yml      # Override local (bind 127.0.0.1 sem Caddy)
+├── docker-compose.local-db.yml # PostgreSQL 16 isolado em 127.0.0.1:5432 para dev rápido (sem .env prod)
+├── docker-compose.mail.yml     # Override opcional para saída SMTP do backend
+├── SECURITY.md                 # Diretrizes de segurança e runbook de rotação de segredos
+└── RELATORIO-LGPD.md           # Auditoria LGPD (itens P0 já remediados; exportação/autoexclusão implementadas)
 ```
 
 ---
@@ -123,56 +135,67 @@ ProjetoBarber/
    - `POST /api/barbeiros` foi removido de `BarbeiroController`. Barbeiros são criados exclusivamente via `POST /api/gestor/barbeiros` (`GestorDashboardController` / `GestorBarbeiroService`), criando `BarbeiroModel` + `UsuarioModel` (`ROLE_BARBEIRO`) juntos.
 4. **Fail-Fast de Segredos e Credenciais:**
    - `TokenService` exige `JWT_SECRET` não vazio e com no mínimo **32 bytes (256 bits)** e fixa algoritmo `HS256`.
-   - `DataInitializer` rejeita inicialização em perfil `prod` se `DATABASE_URL` não for PostgreSQL, se `DB_PASSWORD`, `JWT_SECRET` ou `GESTOR_SENHA` estiverem vazios/fracos/na denylist SHA-256, se `INTERNAL_PROXY_SECRET` (< 32 bytes quando `trust-forwarded-headers=true`) estiver ausente ou se `CORS_ALLOWED_ORIGINS` estiver vazio, usar `*`, `localhost` ou `http://`.
+   - `DataInitializer` rejeita inicialização em perfil `prod` se `DATABASE_URL` não for PostgreSQL, se `DB_PASSWORD`, `JWT_SECRET` ou `GESTOR_SENHA` estiverem vazios/fracos/na denylist SHA-256, se `INTERNAL_PROXY_SECRET` (< 32 bytes) estiver ausente, se `CORS_ALLOWED_ORIGINS` estiver vazio/só vírgulas/usar `*`/`localhost`/`http://` ou se `APP_BASE_URL` não for HTTPS público.
 5. **Swagger/OpenAPI, Actuator & Headers:**
    - Swagger (`SWAGGER_ENABLED`) vem desabilitado por padrão fora de `dev`; quando ativado em `prod`, é restrito a `ROLE_GESTOR`. `/actuator/info` exige `ROLE_GESTOR` e detalhes de `/actuator/health` exigem `ROLE_GESTOR`.
    - Headers de segurança (`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`) são aplicados no Caddy, Next.js e Spring Security.
-6. **Rate Limiting, Proxy Confiável & Limite de Payload:**
+   - **CSP do Web sem `'unsafe-inline'` em `script-src`:** `web/src/middleware.ts` gera um nonce por requisição (`'nonce-…' 'strict-dynamic'`) e `app/layout.tsx` usa `export const dynamic = 'force-dynamic'` para o Next.js aplicar o nonce. **Não** reintroduzir `'unsafe-inline'` em `script-src` nem páginas estáticas sem nonce (o token de sessão vive no `sessionStorage`). Respostas `/api/*` recebem `default-src 'none'`.
+   - `/actuator/prometheus` só responde a IPs de rede interna/loopback (Caddy bloqueia `/actuator/*` e o proxy Next só encaminha `/api/**`). Métricas de negócio `barber_*` via `Metrics.globalRegistry` (ver `docs/RUNBOOK.md` §7).
+   - **IP real do cliente:** o Caddy é a única fonte (`X-Real-IP {client_ip}`); atrás da Cloudflare, configure `CADDY_TRUSTED_PROXIES` com as faixas oficiais. O Next.js não lê mais `CF-Connecting-IP` (a antiga flag `TRUST_CLOUDFLARE_HEADERS` foi removida).
+6. **Rate Limiting, Lockout por Conta, Política de Senha & Limite de Payload:**
    - `server.forward-headers-strategy=none` impede bypass de `RateLimitingFilter` via `RemoteIpValve`.
+   - `RateLimitingFilter` aplica a cota estrita (`RATE_LIMIT_AUTH_PER_MINUTE`) só às rotas de credencial (`login`, `registrar`, `esqueci-senha`, `redefinir-senha`, `alterar-senha`, `excluir-conta`); `/api/auth/refresh` e `/logout` usam a cota geral e preflight `OPTIONS` não conta (vários aparelhos atrás do mesmo NAT).
    - `RateLimitingFilter` (com mapa limitado contra OOM) só confia em `X-Forwarded-For` / `X-Real-IP` quando a requisição vem de rede privada/loopback **e** apresenta `X-Internal-Proxy-Secret` válido.
-   - `RequestSizeLimitFilter` limita qualquer corpo HTTP (incluindo JSON e chunked) a `64KB` (`HTTP 413` RFC 7807).
-7. **RBAC, IDOR/BOLA, Normalização de E-mail & Revogação Imediata:**
+   - `LoginAttemptService` bloqueia temporariamente a conta (`HTTP 429` via `LockedException`) após 5 tentativas por 15 minutos, complementando o rate limit por IP. A tentativa é reservada atomicamente **antes** do BCrypt (`reservarTentativa`), então logins simultâneos não furam o limite. Ao atingir o limite do mapa, **nunca** descarta bloqueios vigentes (só contadores sem bloqueio).
+   - `SenhaPolicyValidator` exige mínimo de 8 caracteres, máximo de 72 bytes UTF-8 (limite real do BCrypt), bloqueia senhas triviais/repetitivas e é aplicado fora de transações de banco (`TransactionTemplate`) para não segurar conexões JDBC durante o hashing BCrypt.
+   - `RequestSizeLimitFilter` limita qualquer corpo HTTP (incluindo JSON e chunked) a `64KB` (`HTTP 413` RFC 7807). Todas as respostas de erro em filtros/handlers de segurança são serializadas via `ProblemDetailResponseWriter` (Jackson 3 + `Clock` + `correlationId`).
+7. **RBAC, IDOR/BOLA, LGPD, Normalização de E-mail & Revogação Imediata:**
    - Roles: `ROLE_GESTOR`, `ROLE_BARBEIRO`, `ROLE_CLIENTE`.
    - E-mails são normalizados (`SecurityUtils.normalizeEmail`) com índices únicos `LOWER(email)` (V11) para impedir colisão case-variant.
-   - `SecurityFilter` valida `ativo` (usuário + perfil vinculado) e `payload.tokenVersion() == usuario.getTokenVersionSeguro()` a cada requisição. `POST /api/auth/logout` e alteração de senha incrementam `token_version` revogando tokens imediatamente.
-8. **Agendamento Exige Login & Reserva Avulsa Restrita à Equipe:**
+   - `SecurityFilter` valida `ativo` (usuário + perfil vinculado) e `payload.tokenVersion() == usuario.getTokenVersionSeguro()` a cada requisição, numa **única query** (`SessaoUsuarioRepository.carregarSessao`). **Não** adicionar cache a essa consulta: a revogação precisa valer na requisição seguinte. `POST /api/auth/logout` e alteração de senha incrementam `token_version` revogando tokens imediatamente.
+   - **Rotação no refresh:** `POST /api/auth/refresh` registra o `jti` em `RotacaoSessaoRegistry`; o token antigo deixa de ser aceito após 60s de tolerância (abas duplicadas) e um segundo refresh com ele fora da tolerância, vindo de **outro** dispositivo (hash SHA-256 de IP real + User-Agent, sem dado em claro), revoga todas as sessões da conta (detecção de reuso); vindo do **mesmo** dispositivo (aba duplicada/restaurada, retry tardio) recusa só aquele token com `401`. O registro é limitado (descarta os 10% mais antigos ao encher). Por isso o `SecurityFilter` barra o token substituído em todas as rotas **exceto** `POST /api/auth/refresh`, onde o `AuthController` precisa recebê-lo para detectar o reuso. Estado em memória — válido para 1 instância do backend.
+   - Clientes autenticados dispõem de `GET /api/clientes/me`, `GET /api/clientes/me/exportar` (portabilidade LGPD Art. 18, II e V) — o histórico exportado usa `DadosTitularLgpdDTO.AtendimentoTitularDTO` e **nunca** o DTO do painel do gestor (sem comissão do barbeiro nem `concluidoPor`) e autoexclusão/anonimização (`auth/ExclusaoContaService`).
+8. **Agendamento Exige Login, Balcão Colaborativo & Auditoria:**
    - Usuários comuns (`ROLE_CLIENTE`) **precisam** estar autenticados e só podem agendar para a própria conta (não podem enviar `nomeNaoUsuario` nem agendar sem login).
-   - Apenas `ROLE_BARBEIRO` e `ROLE_GESTOR` podem criar reservas avulsas informando `nomeNaoUsuario` em `POST /api/agendamentos`.
+   - Apenas `ROLE_BARBEIRO` e `ROLE_GESTOR` podem criar reservas avulsas informando `nomeNaoUsuario` em `POST /api/agendamentos`. Por regra de negócio intencional (balcão colaborativo), `ROLE_BARBEIRO` pode agendar na agenda de outro profissional, registrando trilha `[AUDITORIA BALCAO]`. Divergência entre `valorPago` e `valorTabela` na baixa de caixa registra trilha `[AUDITORIA CAIXA]` (exceto o desconto de fidelidade legítimo, com valor pago menor que a tabela).
 
 ### Persistência, Domínio & Performance
 - **Open-In-View desabilitado (`spring.jpa.open-in-view=false`) em `dev`, `prod` e testes:** Sempre use `@EntityGraph` ou inicialização explícita dentro da transação quando relacionamentos `@ManyToOne(fetch = LAZY)` forem acessados no Controller/Mapper fora da transação (ex.: `AgendamentoRepository.findById`, `BloqueioAgendaRepository` e `AgendamentoService.inicializarRelacionamentos`).
-- **Paginação Estável (`VIA_DTO`) & Relógio Injetável (`Clock`):** `ProjetoBarberApplication` declara `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)` (espelhado em `PageResponse<T>` no `shared/types/api.ts`) e o bean `Clock` (`America/Sao_Paulo`) é injetado em `AgendamentoService`, `BloqueioAgendaService`, `GestorDashboardService`, `TokenService` e `GlobalExceptionHandler`. Os filtros de segurança (`RequestSizeLimitFilter`, `RateLimitingFilter`, `SecurityFilter`) têm auto-registro servlet desabilitado via `FilterRegistrationBean`.
-- **Prevenção de N+1 & Agregações Direto no SQL:** Listagens paginadas usam `AgendamentoService.enriquecerPaginaComIndicadores` em lote; múltiplos serviços são carregados via `ServicoService.buscarPorIds` (`findAllById`); relatórios/comissões usam `totalizarPorDia`, `totalizarPorServicoDoBarbeiro` e `buscarNomeBarbeiroNoHistorico` direto no SQL com índices dedicados (V11/V13).
-- **Intervalos Semiabertos no PostgreSQL:** Consultas por período/dia em `AgendamentoRepository` e `AtendimentoHistoricoRepository` devem usar intervalo semiaberto (`>= :inicio AND < :fimExclusivo`, nunca `minusNanos(1)` + `BETWEEN`, pois `TIMESTAMP` no PostgreSQL possui precisão de 6 casas/microssegundos e `.999999999` arredonda para `00:00:00` do dia seguinte).
+- **Paginação Estável (`VIA_DTO`), Relógio Injetável (`Clock`), Pool & Agendamento de Limpeza:** `config/TimeConfig` declara `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)` (espelhado em `PageResponse<T>` no `shared/types/api.ts`) e `@EnableScheduling` (`TokenRedefinicaoCleanupJob` limpa tokens expirados >24h e usados >30d às 03:00 BRT). HikariCP calibrado (`maximum-pool-size=15`, `minimum-idle=4`, `connection-timeout=5000`) com `hibernate.jdbc.time_zone=America/Sao_Paulo`. O bean `Clock` e a constante `TimeConfig.ZONE_BRASILIA` (`America/Sao_Paulo`) vivem em `config/TimeConfig` (não mais em `ProjetoBarberApplication`); o `Clock` é injetado nos serviços, filtros e handlers. Os filtros de segurança (`RequestSizeLimitFilter`, `RateLimitingFilter`, `SecurityFilter`) têm auto-registro servlet desabilitado via `FilterRegistrationBean`.
+- **Prevenção de N+1 & Agregações Direto no SQL:** Listagens paginadas usam `AgendamentoService.enriquecerPaginaComIndicadores` em lote; múltiplos serviços são carregados via `ServicoService.buscarPorIds` (`findAllById`); relatórios/comissões (limitados a janela máxima de `366` dias) usam `totalizarPorDia`, `totalizarPorServicoDoBarbeiro` e `buscarNomeBarbeiroNoHistorico` direto no SQL com índices dedicados (V11/V13/V19).
+- **Intervalos Semiabertos no PostgreSQL & Integridade no Banco:** Consultas por período/dia em `AgendamentoRepository` e `AtendimentoHistoricoRepository` devem usar intervalo semiaberto (`>= :inicio AND < :fimExclusivo`, nunca `minusNanos(1)` + `BETWEEN`). A migration `V19` aplica `CHECK` constraints de domínio diretamente no PostgreSQL e remove o índice redundante `idx_usuario_email`.
 - **Modelos Lombok:** Evite `@Data` em entidades JPA (risco de `LazyInitializationException` e vazamento de senha em `toString()`). Use `@Getter` e `@Setter` (ex.: `UsuarioModel`, `ServicoModel`, `BloqueioAgendaModel`).
-- **Concorrência Completa (`@Version` + Locks com Timeout 5000ms) & Proteção Anti-DoS na Agenda:** `AgendamentoModel` possui `@Version` (V14); `AgendamentoService` e `BloqueioAgendaService` adquirem `BarbeiroRepository.findByIdWithLock` e `AgendamentoRepository.findByIdWithLock` (com `jakarta.persistence.lock.timeout=5000` e sem outer join para compatibilidade com PostgreSQL `FOR UPDATE`). Conflitos de concorrência otimista/pessimista retornam `HTTP 409 Conflict`. `calcularHorariosDisponiveis` usa `LocalDateTime` no loop (sem wrap-around de meia-noite), exige barbeiro ativo e deduplica/limita `servicoIds` (máx. `MAX_SERVICOS_POR_AGENDAMENTO = 10`).
+- **Concorrência Completa (`@Version` + Locks com Timeout 5000ms), Bloqueios & Desativação em Cascata:** `AgendamentoModel` possui `@Version` (V14); ordem de locks canônica **barbeiro → cliente → agendamento** (`agendar` trava o barbeiro e depois revalida o cliente com `ClienteService.bloquearEValidarAtivo`; `alterarHorarioPeloBarbeiroOuGestor` via `findBarbeiroIdById`; `BarbeiroService.excluir` e `ClienteService.excluir` usam `findByIdWithLock`); `AgendamentoService` e `BloqueioAgendaService` adquirem `BarbeiroRepository.findByIdWithLock` e `AgendamentoRepository.findByIdWithLock` (com `jakarta.persistence.lock.timeout=5000` e sem outer join). `BloqueioAgendaService` rejeita bloqueios no passado (`400`), bloqueios sobrepostos (`409`) e bloqueios que colidem com agendamentos `AGENDADO` ainda não encerrados (`409` via DIP `ConflitoAgendaBarbeiroChecker`, checado a partir de `max(início, agora)`). Desativar barbeiro ou cliente publica `BarbeiroDesativadoEvent` / `ClienteDesativadoEvent` cancelando agendamentos futuros `AGENDADO` na mesma transação (`DesativacaoAgendamentoListener`). `DELETE /api/barbeiros/{id}` e `DELETE /api/clientes/{id}` respondem `200` com `DesativacaoResultadoDTO` (lista de clientes a avisar; tipos em `notificacao/`, pacote folha) e o Web exibe a lista com link de WhatsApp (abas Equipe e Clientes do painel do Gestor, via `AvisoCancelamentosDialog`). `PATCH /api/clientes/{id}/reativar` (`ROLE_GESTOR`) reativa cliente e conta `ROLE_CLIENTE` sem reverter `tokenVersion` nem restaurar agendamentos cancelados, e recusa (`409`) cadastros anonimizados por autoexclusão LGPD (e-mail nulo).
 - **Histórico Imutável & Fidelidade:** Concluir um agendamento grava um snapshot permanente em `AtendimentoHistoricoModel` (preservando dados fiscais/comissões e o flag `descontoFidelidadeAplicado`, V12). `FidelidadePolicy` marca elegibilidade exclusivamente quando `selosNoCiclo == META_SELOS_FIDELIDADE - 1` (próxima visita é a 10ª do ciclo), reiniciando com `faltamParaRecompensa = 10` e `proximaVisitaComRecompensa = false` ao completar a 10ª.
 - **Comissões, Pausa Opcional & Normalização de Cadastro:** `GestorDashboardService.calcularComissaoBarbeiro` soma diretamente `porServico[].comissaoCalculada` para evitar divergências de centavos entre total e detalhamento. `BarbeiroService`/`BarbeiroModel` aceitam pausa `null/null` (barbeiro sem pausa) quando informada explicitamente. Todos os serviços normalizam e-mails (`.trim().toLowerCase(Locale.ROOT)`) com índices funcionais `LOWER(email)` (V11) e sincronizam `UsuarioModel.nome` mesmo sem alteração de e-mail.
-- **Fronteiras de Pacotes (DAG Estrito — Zero Ciclos):** O grafo de dependências entre pacotes Java deve permanecer acíclico: `fidelidade/`, `historico/`, `usuario/` e `agendamento.event/` são folhas sem dependências internas. `barbeiro/` e `cliente/` **não** devem importar `agendamento/` nem `historico/`; rotas operacionais de agenda do barbeiro (`/api/barbeiro` exceto `/bloqueios`) e consulta de fidelidade do cliente (`/api/clientes/me/fidelidade`) residem em `agendamento/` (`BarbeiroAgendamentoController` e `ClienteFidelidadeController`).
+- **Fronteiras de Pacotes (DAG Estrito — Zero Ciclos, verificado por `ArquiteturaPacotesTest`/ArchUnit):** O grafo de dependências entre pacotes Java deve permanecer acíclico: `fidelidade/`, `historico/`, `usuario/` e `agendamento.event/` são folhas sem dependências internas. `barbeiro/`, `cliente/` e `expediente/` **não** devem importar `agendamento/` (nem `historico/`, no caso de `barbeiro/`/`cliente/`); interações inversas usam portas DIP (`ConflitoAgendaBarbeiroChecker`, `AgendamentosAtivosConsulta`) ou eventos Spring `BarbeiroDesativadoEvent`/`ClienteDesativadoEvent`. `exceptions/` não importa `security/` (`PayloadTooLargeException` vive em `exceptions/`). Orquestrações que cruzam vários domínios (ex.: `ExclusaoContaService`) ficam em `auth/`; rotas operacionais de agenda do barbeiro (`/api/barbeiro` exceto `/bloqueios`) e consulta/exportação do cliente (`/api/clientes/me/fidelidade` e `/me/exportar`) residem em `agendamento/` (`BarbeiroAgendamentoController` e `ClienteFidelidadeController`).
 - **Autorização & Transações Únicas em Services:** Use [`SecurityUtils.isGestor(UserDetails)`](backend/src/main/java/dev/vitor/barbearia/ProjetoBarber/usuario/SecurityUtils.java) para verificar `ROLE_GESTOR` (evite duplicar stream de `getAuthorities()` em controllers). Regras de titularidade (ex.: `ClienteService.buscarPorIdAutorizado` e `ClienteService.atualizar(id, dto, userDetails)`) devem executar na mesma transação do serviço. Reutilize os `*Mapper` dedicados (`BarbeiroMapper`, `ClienteMapper`, `ServicoMapper`, `AgendamentoMapper`) em vez de instanciar DTOs manualmente nos serviços.
-- **Erros Padronizados & Semântica HTTP (RFC 7807):** `GlobalExceptionHandler` estende `ResponseEntityExceptionHandler` e retorna **RFC 7807 (`ProblemDetail`)** enriquecido com `timestamp`, `message` e `correlationId` para todas as exceções padrão Spring MVC, validações (`ObjectError`/`FieldError`/`ConstraintViolationException`/`HandlerMethodValidationException`), conflitos semânticos (`ConflictException` -> `409 Conflict` para e-mail duplicado, conflito de horário/bloqueio/limite diário e transições inválidas de estado), integridade/concorrência (`409`), `ResourceNotFoundException` (`404` em todos os `buscarPorId`, ocultando inativos para não-gestores), `401` (`AuthenticationEntryPoint` e `SecurityFilter`) e `403` (`AccessDeniedHandler`).
-- **Paginação Consistente, Allowlist de Sort & Idempotência:** Todos os endpoints paginados (incluindo `GET /api/barbeiro/bloqueios`) validam `?sort=` via `PageableSortValidator` (allowlist por recurso, retornando `400` RFC 7807 para campos inválidos ou sensíveis). `POST /api/agendamentos` aceita cabeçalho opcional `Idempotency-Key` (hash SHA-256 escopado por conta em `agendamento.idempotency_key`, V15, repassado pelo proxy Next.js e liberado no CORS) para retries seguros em redes instáveis. Rotas permanecem em `/api/...` no MVP; versionamento `/api/v1/...` planejado apenas antes da publicação do app nas lojas caso haja quebra de contrato.
+- **Erros Padronizados & Semântica HTTP (RFC 7807):** `GlobalExceptionHandler` estende `ResponseEntityExceptionHandler` e retorna **RFC 7807 (`ProblemDetail`)** enriquecido com `timestamp`, `message` e `correlationId` para todas as exceções padrão Spring MVC, validações (`ObjectError`/`FieldError`/`ConstraintViolationException`/`HandlerMethodValidationException`), conta bloqueada (`LockedException` -> `429`), conflitos semânticos (`ConflictException` -> `409 Conflict`), integridade/concorrência (`409`), `ResourceNotFoundException` (`404` em todos os `buscarPorId`, ocultando inativos para não-gestores), `401` (`AuthenticationEntryPoint` e `SecurityFilter`) e `403` (`AccessDeniedHandler`).
+- **Paginação Consistente, Allowlist de Sort & Idempotência Estrita:** Todos os endpoints paginados (incluindo `GET /api/barbeiro/bloqueios`) validam `?sort=` via `PageableSortValidator` (allowlist por recurso, retornando `400` RFC 7807 para campos inválidos ou sensíveis). O histórico do gestor sempre desempata por `id` (`GestorDashboardService.comOrdenacaoPadrao`) para paginação estável na exportação CSV. `POST /api/agendamentos` aceita cabeçalho opcional `Idempotency-Key` (hash SHA-256 escopado por conta em `agendamento.idempotency_key`, V15, com fingerprint do payload em `idempotency_payload_hash`, V19 — reutilizar a mesma chave com payload divergente retorna `409 Conflict`).
 
 ### Contratos Compartilhados (`shared/`)
 - Qualquer alteração em DTOs Java que impacte requests/responses deve ser refletida em [`shared/types/api.ts`](shared/types/api.ts) e verificada em `web/` e `mobile/`.
-- A página web (`web/`) consome o backend via `/api/...` (proxy Next.js), nunca acoplando URLs hardcoded do backend no cliente browser.
+- A página web (`web/`) consome o backend via `/api/...` (proxy Next.js), nunca acoplando URLs hardcoded do backend no cliente browser, renova o JWT silenciosamente antes do vencimento (`AuthProvider`) e envia `Idempotency-Key` nos fluxos de agendamento (`BookingWizard` e `BalcaoTab`).
 
 ---
 
 ## 5. Comandos Úteis de Desenvolvimento, Build e Validação
 
 ### Backend (executar em `backend/`)
-- **Rodar testes (49 testes JUnit 5 contra PostgreSQL 16 via Testcontainers / Docker):**
+- **Rodar testes (suíte completa JUnit 5: unitários + integração Testcontainers PostgreSQL 16 via Docker):**
   - Windows PowerShell: `.\mvnw.cmd test`
   - Linux/macOS/CI: `./mvnw test -B`
+- **Rodar apenas testes unitários (sem Docker):**
+  - Windows PowerShell: `.\mvnw.cmd test "-Dtest=!*IntegrationTest,!ProjetoBarberApplicationTests,!P0LgpdSecurityRegressionTest"`
 - **Rodar API em modo desenvolvimento (`dev` — requer PostgreSQL local em `localhost:5432/barber_db`):**
-  - Subir banco via Docker na raiz: `docker compose up -d postgres`
+  - Subir banco local isolado via Docker na raiz (sem exigir `.env` de produção): `docker compose -f docker-compose.local-db.yml up -d`
   - Iniciar backend: `.\mvnw.cmd spring-boot:run` (ou `./mvnw spring-boot:run`)
 
 ### Web (executar em `web/`)
 - **Instalar dependências:** `npm ci` (ou `npm install`)
 - **Desenvolvimento:** `npm run dev` (porta `3000`, proxy para `BACKEND_URL` ou `http://127.0.0.1:8080`)
 - **Validação estática:** `npm run typecheck` (`tsc --noEmit`) e `npm run lint` (`next lint`)
+- **Testes unitários:** `npm test` (Vitest + Testing Library, ambiente `jsdom`)
 - **Build de produção:** `npm run build`
 
 ### Mobile (executar em `mobile/`)
@@ -195,5 +218,5 @@ ProjetoBarber/
 - **Commits:** Seguir estritamente **Conventional Commits** (`feat(...)`, `fix(...)`, `sec(...)`, `refactor(...)`, `test(...)`, `ci(...)`, `chore(...)`, `docs(...)`).
 - **Checklist antes de finalizar qualquer tarefa:**
   1. Se alterou backend Java -> rodar `.\mvnw.cmd test` (`./mvnw test -B`) e confirmar 100% de aprovação.
-  2. Se alterou `shared/`, `web/` ou `mobile/` -> rodar typecheck (`npx tsc --noEmit`) e lint nos pacotes afetados.
+  2. Se alterou `shared/`, `web/` ou `mobile/` -> rodar typecheck (`npx tsc --noEmit`), lint e, no `web/`, `npm test` nos pacotes afetados.
   3. Se alterou versões, estrutura, variáveis de ambiente ou contratos críticos -> atualizar este `AGENTS.md` e o `.env.example` / `README.md` correspondentes.

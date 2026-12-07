@@ -5,15 +5,14 @@
 FROM node:22.23.5-alpine AS builder
 WORKDIR /app
 
-# Camada compartilhada (Opção A)
-COPY shared/ ./shared/
-
-# Manifesto e lockfile do web
+# Manifesto e lockfile do web primeiro para preservar o cache de `npm ci`
+# mesmo quando houver edições em shared/ ou web/src/
 COPY web/package.json web/package-lock.json ./web/
 WORKDIR /app/web
 RUN npm ci
 
-# Código-fonte e configs do Next.js
+# Camada compartilhada (Opção A) e código-fonte do Next.js
+COPY shared/ /app/shared/
 COPY web/next.config.ts web/tsconfig.json web/postcss.config.mjs web/eslint.config.mjs ./
 COPY web/public/ ./public/
 COPY web/src/ ./src/

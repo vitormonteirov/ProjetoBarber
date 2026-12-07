@@ -19,8 +19,10 @@ RUN ./mvnw clean package -DskipTests -B
 FROM eclipse-temurin:21.0.13.1_2-jre-alpine
 WORKDIR /app
 
-# Configura timezone padrão para America/Sao_Paulo e cria grupo/usuário não-root (sem instalar curl)
-RUN apk add --no-cache tzdata \
+# Configura timezone padrão para America/Sao_Paulo e cria grupo/usuário não-root (sem instalar curl).
+# --upgrade nos pacotes da base Alpine aplica correções de CVE (busybox, OpenSSL) publicadas antes
+# de sair uma nova tag da imagem eclipse-temurin.
+RUN apk add --no-cache --upgrade tzdata busybox ssl_client libcrypto3 libssl3 \
     && cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime \
     && echo "America/Sao_Paulo" > /etc/timezone \
     && addgroup -S barbergroup && adduser -S barberuser -G barbergroup
@@ -37,8 +39,11 @@ EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
     CMD wget -q -O /dev/null http://127.0.0.1:8080/actuator/health || exit 1
 
+# MaxRAMPercentage=60: com mem_limit 768m o heap fica em ~460MB, deixando ~300MB para memória
+# nativa (metaspace, code cache, threads, buffers NIO/GC). Com 75% a JVM estourava o cgroup
+# sob carga e o kernel matava o container (exit 137) antes de qualquer OutOfMemoryError.
 ENV TZ=America/Sao_Paulo \
-    JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
+    JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
 
 # exec garante PID 1 para o processo Java e shutdown gracioso via SIGTERM
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

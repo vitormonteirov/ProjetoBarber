@@ -38,7 +38,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        aria-atomic="true"
+        aria-relevant="additions"
         className="fixed bottom-4 right-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 sm:bottom-6 sm:right-6"
       >
         {toasts.map((toast) => {
@@ -53,6 +53,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
               key={toast.id}
               role={toast.variant === 'error' ? 'alert' : 'status'}
+              aria-atomic="true"
               className={[
                 'flex items-center gap-3 rounded-[12px] border bg-[#0E131F] px-4 py-3 text-sm font-medium text-slate-100 shadow-xl',
                 borderClass,

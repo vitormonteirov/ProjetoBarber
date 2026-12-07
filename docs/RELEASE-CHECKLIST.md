@@ -10,8 +10,8 @@ Execute esta lista **antes de cada deploy em produção** na VPS. Nenhum item cr
   - [ ] `web-checks`: `typecheck`, `lint`, `build` e `npm audit --omit=dev --audit-level=high` aprovados
   - [ ] `mobile-checks`: `npx tsc --noEmit` aprovado
   - [ ] `secret-scan`: Gitleaks sem vazamentos
-  - [ ] `container-iac-scan`: Hadolint e Trivy sem achados `CRITICAL`/`HIGH`
-- [ ] Workflow [`codeql.yml`](../.github/workflows/codeql.yml) sem novos alertas de segurança.
+  - [ ] `container-iac-scan`: ShellCheck, Hadolint e Trivy sem achados `CRITICAL`/`HIGH`
+- [ ] Workflow [`codeql.yml`](../.github/workflows/codeql.yml) verde (o job falha em achados high/critical; revise também o artefato `codeql-sarif-*` para achados menores).
 - [ ] Migrações Flyway (`backend/src/main/resources/db/migration/V*.sql`) revisadas e compatíveis com rollback/backup.
 
 ---
@@ -21,12 +21,13 @@ Execute esta lista **antes de cada deploy em produção** na VPS. Nenhum item cr
 - [ ] `SPRING_PROFILES_ACTIVE=prod` e `SWAGGER_ENABLED=false`.
 - [ ] `JWT_SECRET` gerado aleatoriamente (>= 32 bytes, único por ambiente).
 - [ ] `INTERNAL_PROXY_SECRET` gerado aleatoriamente (>= 32 bytes), idêntico no `web` e `backend`.
-- [ ] SMTP configurado (`SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`), stack subida com `-f docker-compose.mail.yml` (saída SMTP do backend) e testado com um "Esqueci minha senha" real; domínio do remetente com SPF/DKIM no provedor de e-mail.
+- [ ] `APP_BASE_URL` configurado com `https://<APP_DOMAIN>` público (sem `http://` ou `localhost`).
+- [ ] SMTP configurado (`SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`) com `-f docker-compose.mail.yml` quando disponível; sem SMTP no lançamento, confirmar fluxo de geração de link pelo Gestor em **Acessos** (ver [`docs/RUNBOOK.md`](RUNBOOK.md)).
 - [ ] Expediente semanal de cada barbeiro e feriados do ano cadastrados (Gestor → aba **Horários e Feriados**).
 - [ ] `DB_PASSWORD` e `GESTOR_SENHA` fortes, únicos e nunca reutilizados de dev.
 - [ ] `CORS_ALLOWED_ORIGINS` contendo **apenas** origens `https://` exatas de produção (sem `*`, sem `localhost`).
 - [ ] `APP_DOMAIN` configurado com DNS apontando para o IP público da VPS (para emissão automática de certificado TLS pelo Caddy).
-- [ ] `TRUST_CLOUDFLARE_HEADERS=false` (só ativar se o tráfego vier exclusivamente da Cloudflare com firewall bloqueando outros IPs).
+- [ ] DNS direto: `CADDY_TRUSTED_PROXIES` ausente. Atrás da Cloudflare (proxy laranja): `CADDY_TRUSTED_PROXIES` com as faixas atuais de https://www.cloudflare.com/ips/ (senão todos os clientes compartilham o IP da CF e o rate limit bloqueia todo mundo).
 
 ---
 
@@ -40,6 +41,7 @@ Execute esta lista **antes de cada deploy em produção** na VPS. Nenhum item cr
 
 ## 4. Validação Pós-Deploy (Smoke Tests)
 - [ ] `https://<APP_DOMAIN>/api/health` responde `200 OK` com `Cache-Control: no-store`.
+- [ ] `https://<APP_DOMAIN>/api/health/ready` responde `200` com `{"status":"ok","backend":"up"}` e está cadastrado no monitor de uptime.
 - [ ] `https://<APP_DOMAIN>/actuator/health` retorna `404` pela borda Caddy.
 - [ ] `https://<APP_DOMAIN>/api/..%2factuator%2fhealth` retorna `400` ou `404` (path traversal bloqueado).
 - [ ] Login, agendamento, cancelamento e logout (`POST /api/auth/logout`) validados; token antigo retorna `401` após logout.

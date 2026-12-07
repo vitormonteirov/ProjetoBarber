@@ -62,7 +62,7 @@ export default function HomePage() {
           <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               href="/agendar"
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-blue-600 px-6 text-base font-bold text-white hover:bg-blue-500 sm:w-auto"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-blue-600 px-6 text-base font-bold text-white hover:bg-blue-700 sm:w-auto"
             >
               <span>Agendar Horário</span>
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
@@ -134,7 +134,7 @@ export default function HomePage() {
                 <div className="mt-5 border-t border-slate-800 pt-4">
                   <Link
                     href={`/agendar?servicoId=${servico.id}`}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
                   >
                     <span>Agendar este serviço</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -302,7 +302,7 @@ export default function HomePage() {
                 href={whatsappUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500"
+                className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                 <span>Chamar no WhatsApp</span>

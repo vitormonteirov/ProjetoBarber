@@ -104,6 +104,32 @@ class SecurityHardeningIntegrationTest {
     }
 
     @Test
+    @DisplayName("RateLimitingFilter não consome a cota de credenciais com refresh, logout nem preflight OPTIONS (NAT da barbearia)")
+    void refreshLogoutEOptionsNaoConsomemCotaDeCredenciais() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        String ipCompartilhado = "203.0.113.88";
+
+        for (int i = 1; i <= 20; i++) {
+            for (String[] rota : new String[][] {
+                    {"POST", "/api/auth/refresh"}, {"POST", "/api/auth/logout"}, {"OPTIONS", "/api/auth/login"}}) {
+                MockHttpServletRequest req = new MockHttpServletRequest(rota[0], rota[1]);
+                req.setRemoteAddr(ipCompartilhado);
+                MockHttpServletResponse res = new MockHttpServletResponse();
+                rateLimitingFilter.doFilter(req, res, chain);
+                assertEquals(200, res.getStatus(), rota[0] + " " + rota[1] + " #" + i + " não deveria ser bloqueada");
+            }
+        }
+
+        // Após 60 chamadas automáticas, o login do mesmo IP ainda tem a cota inteira
+        MockHttpServletRequest login = new MockHttpServletRequest("POST", "/api/auth/login");
+        login.setRemoteAddr(ipCompartilhado);
+        MockHttpServletResponse loginRes = new MockHttpServletResponse();
+        rateLimitingFilter.doFilter(login, loginRes, chain);
+        assertEquals(200, loginRes.getStatus());
+        assertEquals("14", loginRes.getHeader("X-RateLimit-Remaining"));
+    }
+
+    @Test
     @DisplayName("Proteção IDOR: um cliente não pode cancelar o agendamento pertencente a outro cliente")
     void clienteNaoPodeCancelarAgendamentoDeOutroCliente() {
         ClienteModel dono = clienteRepository.save(ClienteModel.builder()

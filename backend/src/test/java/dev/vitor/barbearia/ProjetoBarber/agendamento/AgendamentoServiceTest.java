@@ -143,6 +143,7 @@ class AgendamentoServiceTest {
         LocalDateTime novoHorario = horarioFuturo.plusHours(2);
         AlterarHorarioDTO dto = new AlterarHorarioDTO(novoHorario, "Cliente solicitou via WhatsApp");
 
+        when(agendamentoRepository.findBarbeiroIdById(5L)).thenReturn(Optional.of(1L));
         when(agendamentoRepository.findByIdWithLock(5L)).thenReturn(Optional.of(agendamento));
         when(barbeiroService.buscarPorIdComLock(1L)).thenReturn(Optional.of(barbeiro));
         when(agendamentoRepository.existsConflitoHorarioBarbeiroIgnorandoId(eq(1L), eq(novoHorario), any(), eq(StatusAgendamento.AGENDADO), eq(5L))).thenReturn(false);
@@ -153,6 +154,11 @@ class AgendamentoServiceTest {
 
         assertEquals(novoHorario, resultado.getDataHora());
         assertTrue(resultado.getNotaAlteracao().contains("Alterado pelo Gestor"));
+
+        // Ordem de locks canônica (barbeiro -> agendamento) para não gerar deadlock com agendar()/desativação
+        var ordem = inOrder(barbeiroService, agendamentoRepository);
+        ordem.verify(barbeiroService).buscarPorIdComLock(1L);
+        ordem.verify(agendamentoRepository).findByIdWithLock(5L);
     }
 
     @Test
@@ -168,6 +174,10 @@ class AgendamentoServiceTest {
 
         ConflictException exception = assertThrows(ConflictException.class, () -> agendamentoService.agendar(dto));
         assertTrue(exception.getMessage().contains("conflito de agenda"));
+        // Ordem barbeiro -> cliente: o cliente é travado e revalidado depois do lock do barbeiro
+        var ordem = inOrder(barbeiroService, clienteService);
+        ordem.verify(barbeiroService).buscarPorIdComLock(1L);
+        ordem.verify(clienteService).bloquearEValidarAtivo(1L);
         verify(agendamentoRepository, never()).save(any());
     }
 
@@ -542,16 +552,30 @@ class AgendamentoServiceTest {
     @DisplayName("Deve normalizar e-mail e usar consulta case-insensitive ao listar agendamentos")
     void deveNormalizarEmailAoListarAgendamentos() {
         var pageable = org.springframework.data.domain.PageRequest.of(0, 10);
-        when(agendamentoRepository.findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc("carlos@barber.com", pageable))
-                .thenReturn(org.springframework.data.domain.Page.empty(pageable));
-        when(agendamentoRepository.findByClienteEmailIgnoreCaseOrderByDataHoraDesc("joao@barber.com", pageable))
-                .thenReturn(org.springframework.data.domain.Page.empty(pageable));
+        var asc = org.springframework.data.domain.PageRequest.of(0, 10,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "dataHora"));
+        var desc = org.springframework.data.domain.PageRequest.of(0, 10,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "dataHora"));
+        when(agendamentoRepository.findByBarbeiroEmailIgnoreCase("carlos@barber.com", asc))
+                .thenReturn(org.springframework.data.domain.Page.empty(asc));
+        when(agendamentoRepository.findByClienteEmailIgnoreCase("joao@barber.com", desc))
+                .thenReturn(org.springframework.data.domain.Page.empty(desc));
 
         agendamentoService.listarPorBarbeiroEmailDTO("  CARLOS@Barber.COM  ", pageable);
         agendamentoService.listarPorClienteEmailDTO("  JoAo@Barber.Com ", pageable);
 
-        verify(agendamentoRepository).findByBarbeiroEmailIgnoreCaseOrderByDataHoraAsc("carlos@barber.com", pageable);
-        verify(agendamentoRepository).findByClienteEmailIgnoreCaseOrderByDataHoraDesc("joao@barber.com", pageable);
+        // Sem ?sort= explícito, a ordem padrão é aplicada no Pageable (e não fixada na query).
+        verify(agendamentoRepository).findByBarbeiroEmailIgnoreCase("carlos@barber.com", asc);
+        verify(agendamentoRepository).findByClienteEmailIgnoreCase("joao@barber.com", desc);
+    }
+
+    @Test
+    @DisplayName("Sort explícito do cliente (?sort=) deve prevalecer sobre a ordem padrão")
+    void sortExplicitoDevePrevalecer() {
+        var sorted = org.springframework.data.domain.PageRequest.of(0, 10,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "status"));
+        assertEquals(sorted, AgendamentoService.comOrdenacaoPadrao(sorted,
+                org.springframework.data.domain.Sort.by("dataHora")));
     }
 
     @Test

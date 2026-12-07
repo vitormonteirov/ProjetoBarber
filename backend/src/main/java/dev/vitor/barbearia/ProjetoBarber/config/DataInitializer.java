@@ -79,6 +79,9 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.cors.allowed-origins:}")
     private String corsAllowedOrigins;
 
+    @Value("${app.frontend.base-url:http://localhost:3000}")
+    private String frontendBaseUrl;
+
     @Override
     public void run(String... args) {
         boolean isProd = environment.acceptsProfiles(Profiles.of("prod"));
@@ -115,7 +118,8 @@ public class DataInitializer implements CommandLineRunner {
                 gestorSenha,
                 trustForwardedHeaders,
                 internalProxySecret,
-                corsAllowedOrigins
+                corsAllowedOrigins,
+                frontendBaseUrl
         );
     }
 
@@ -130,6 +134,24 @@ public class DataInitializer implements CommandLineRunner {
             boolean trustForwardedHeaders,
             String internalProxySecret,
             String corsAllowedOrigins) {
+        validarConfiguracaoSeguranca(
+                isProd, gestorJaExiste, datasourceUrl, datasourcePassword, jwtSecret,
+                gestorEmail, gestorSenha, trustForwardedHeaders, internalProxySecret,
+                corsAllowedOrigins, "https://tenoriosbarber.com.br");
+    }
+
+    static void validarConfiguracaoSeguranca(
+            boolean isProd,
+            boolean gestorJaExiste,
+            String datasourceUrl,
+            String datasourcePassword,
+            String jwtSecret,
+            String gestorEmail,
+            String gestorSenha,
+            boolean trustForwardedHeaders,
+            String internalProxySecret,
+            String corsAllowedOrigins,
+            String frontendBaseUrl) {
 
         if (isProd) {
             if (datasourceUrl == null || !datasourceUrl.startsWith("jdbc:postgresql:")) {
@@ -169,6 +191,10 @@ public class DataInitializer implements CommandLineRunner {
                 throw new IllegalStateException(
                         "[SECURITY FAIL-FAST] CORS_ALLOWED_ORIGINS inválido em prod (não pode ser vazio, '*', nem conter localhost/127.0.0.1).");
             }
+            if (isInsecureProdBaseUrl(frontendBaseUrl)) {
+                throw new IllegalStateException(
+                        "[SECURITY FAIL-FAST] APP_BASE_URL inválido em prod (obrigatório HTTPS público, sem localhost/127.0.0.1).");
+            }
             log.info("[SECURITY AUDIT] Verificação estrita de produção concluída sem violações.");
             return;
         }
@@ -200,11 +226,13 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     static boolean hasInsecureProdCorsOrigin(String origins) {
+        int validCount = 0;
         for (String raw : origins.split(",")) {
             String origin = raw.trim().toLowerCase(Locale.ROOT);
             if (origin.isEmpty()) {
                 continue;
             }
+            validCount++;
             if (origin.equals("*")
                     || origin.contains("localhost")
                     || origin.contains("127.0.0.1")
@@ -212,7 +240,17 @@ public class DataInitializer implements CommandLineRunner {
                 return true;
             }
         }
-        return false;
+        return validCount == 0;
+    }
+
+    static boolean isInsecureProdBaseUrl(String baseUrl) {
+        if (baseUrl == null || baseUrl.isBlank()) {
+            return true;
+        }
+        String normalized = baseUrl.trim().toLowerCase(Locale.ROOT);
+        return !normalized.startsWith("https://")
+                || normalized.contains("localhost")
+                || normalized.contains("127.0.0.1");
     }
 
     static String sha256Hex(String input) {

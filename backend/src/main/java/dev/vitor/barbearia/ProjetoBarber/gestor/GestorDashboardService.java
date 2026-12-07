@@ -1,6 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.gestor;
 
-import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
+import dev.vitor.barbearia.ProjetoBarber.config.TimeConfig;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoRepository;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.StatusAgendamento;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
@@ -14,7 +14,9 @@ import dev.vitor.barbearia.ProjetoBarber.historico.AtendimentoHistoricoResponseD
 import dev.vitor.barbearia.ProjetoBarber.historico.FormaPagamento;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,19 +43,18 @@ public class GestorDashboardService {
 
     @Transactional(readOnly = true)
     public DashboardResponseDTO obterMetricas(LocalDateTime inicio, LocalDateTime fim) {
+        // Intervalo semiaberto [de, ate) aplicado de forma idêntica a TODAS as métricas (contagens e
+        // faturamento), inclusive quando apenas um dos extremos é informado.
         LocalDateTime de = inicio != null ? inicio : LocalDate.of(2000, 1, 1).atStartOfDay();
         LocalDateTime ate = fim != null ? fim : hoje().plusYears(10).atStartOfDay();
+        if (!ate.isAfter(de)) {
+            throw new BusinessRuleException("O fim do período deve ser posterior ao início.");
+        }
 
-        boolean temFiltroPeriodo = (inicio != null && fim != null);
-        long totalAgendamentos = temFiltroPeriodo
-                ? agendamentoRepository.countByDataHoraBetween(inicio, fim)
-                : agendamentoRepository.count();
-        long cancelados = temFiltroPeriodo
-                ? agendamentoRepository.countByDataHoraBetweenAndStatus(inicio, fim, StatusAgendamento.CANCELADO)
-                : agendamentoRepository.countByStatus(StatusAgendamento.CANCELADO);
-        long pendentes = temFiltroPeriodo
-                ? agendamentoRepository.countByDataHoraBetweenAndStatus(inicio, fim, StatusAgendamento.AGENDADO)
-                : agendamentoRepository.countByStatus(StatusAgendamento.AGENDADO);
+        Map<StatusAgendamento, Long> porStatus = contarPorStatus(de, ate);
+        long totalAgendamentos = porStatus.values().stream().mapToLong(Long::longValue).sum();
+        long cancelados = porStatus.getOrDefault(StatusAgendamento.CANCELADO, 0L);
+        long pendentes = porStatus.getOrDefault(StatusAgendamento.AGENDADO, 0L);
 
         Map<Long, BarbeiroModel> barbeirosMap = barbeiroRepository.findAll().stream()
                 .collect(Collectors.toMap(BarbeiroModel::getId, Function.identity()));
@@ -112,12 +113,10 @@ public class GestorDashboardService {
     public RelatorioPeriodoDTO obterRelatorioPeriodo(LocalDate dataInicio, LocalDate dataFim) {
         IntervaloPeriodo intervalo = resolverIntervalo(dataInicio, dataFim);
 
-        long pendentes = agendamentoRepository.countPorPeriodoEStatus(
-                intervalo.inicio(), intervalo.fimExclusivo(), StatusAgendamento.AGENDADO);
-        long cancelados = agendamentoRepository.countPorPeriodoEStatus(
-                intervalo.inicio(), intervalo.fimExclusivo(), StatusAgendamento.CANCELADO);
-        long naoCompareceram = agendamentoRepository.countPorPeriodoEStatus(
-                intervalo.inicio(), intervalo.fimExclusivo(), StatusAgendamento.NAO_COMPARECEU);
+        Map<StatusAgendamento, Long> porStatus = contarPorStatus(intervalo.inicio(), intervalo.fimExclusivo());
+        long pendentes = porStatus.getOrDefault(StatusAgendamento.AGENDADO, 0L);
+        long cancelados = porStatus.getOrDefault(StatusAgendamento.CANCELADO, 0L);
+        long naoCompareceram = porStatus.getOrDefault(StatusAgendamento.NAO_COMPARECEU, 0L);
 
         // 1. Por forma de pagamento
         List<CaixaPorFormaPagamentoDTO> porFormaPagamento = historicoRepository
@@ -236,7 +235,7 @@ public class GestorDashboardService {
             Pageable pageable) {
         IntervaloPeriodo intervalo = resolverIntervalo(dataInicio, dataFim);
         Page<AtendimentoHistoricoModel> page = historicoRepository.buscarPorPeriodo(
-                intervalo.inicio(), intervalo.fimExclusivo(), barbeiroId, servicoId, pageable);
+                intervalo.inicio(), intervalo.fimExclusivo(), barbeiroId, servicoId, comOrdenacaoPadrao(pageable));
         return page.map(AtendimentoHistoricoResponseDTO::from);
     }
 
@@ -316,17 +315,53 @@ public class GestorDashboardService {
         );
     }
 
+    private Map<StatusAgendamento, Long> contarPorStatus(LocalDateTime inicio, LocalDateTime fimExclusivo) {
+        Map<StatusAgendamento, Long> resultado = new EnumMap<>(StatusAgendamento.class);
+        for (Object[] row : agendamentoRepository.contarPorStatusNoPeriodo(inicio, fimExclusivo)) {
+            if (row[0] instanceof StatusAgendamento status && row[1] instanceof Number total) {
+                resultado.put(status, total.longValue());
+            }
+        }
+        return resultado;
+    }
+
+    /**
+     * Ordenação vem do Pageable (?sort= validado no controller). Sem sort explícito, aplica a ordem
+     * padrão aqui em vez de um ORDER BY fixo na @Query (que conflitava com o sort dinâmico).
+     */
+    /**
+     * Ordenação padrão (mais recentes primeiro) sempre com desempate por {@code id}. Muitos atendimentos
+     * compartilham o mesmo horário de agenda; sem um critério único o PostgreSQL devolve empates em
+     * ordem arbitrária entre consultas LIMIT/OFFSET, e a exportação CSV paginada repetia/omitia linhas.
+     */
+    static Pageable comOrdenacaoPadrao(Pageable pageable) {
+        if (pageable == null || pageable.isUnpaged()) {
+            return pageable;
+        }
+        Sort base = pageable.getSort().isSorted()
+                ? pageable.getSort()
+                : Sort.by(Sort.Direction.DESC, "dataHoraAtendimento");
+        Sort estavel = base.getOrderFor("id") != null ? base : base.and(Sort.by(Sort.Direction.DESC, "id"));
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), estavel);
+    }
+
+    public static final long MAX_DIAS_RELATORIO = 366L;
+
     private IntervaloPeriodo resolverIntervalo(LocalDate dataInicio, LocalDate dataFim) {
         LocalDate fim = dataFim != null ? dataFim : hoje();
         LocalDate inicio = dataInicio != null ? dataInicio : fim.withDayOfMonth(1);
         if (inicio.isAfter(fim)) {
             throw new BusinessRuleException("A data inicial não pode ser posterior à data final.");
         }
+        if (java.time.temporal.ChronoUnit.DAYS.between(inicio, fim) > MAX_DIAS_RELATORIO) {
+            throw new BusinessRuleException(
+                    "O período máximo para consulta de relatórios e comissões é de " + MAX_DIAS_RELATORIO + " dias.");
+        }
         return new IntervaloPeriodo(inicio, fim, inicio.atStartOfDay(), fim.plusDays(1).atStartOfDay());
     }
 
     private LocalDate hoje() {
-        return LocalDate.now(clock != null ? clock : Clock.system(ProjetoBarberApplication.ZONE_BRASILIA));
+        return LocalDate.now(clock != null ? clock : Clock.system(TimeConfig.ZONE_BRASILIA));
     }
 
     private LocalDate toLocalDate(Object valor) {

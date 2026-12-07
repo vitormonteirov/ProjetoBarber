@@ -94,8 +94,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
   },
   danger: {
-    backgroundColor: colors.danger,
-    borderColor: colors.danger,
+    backgroundColor: colors.dangerSolid,
+    borderColor: colors.dangerSolid,
   },
   pressed: {
     opacity: 0.85,

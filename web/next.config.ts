@@ -1,17 +1,9 @@
 import type { NextConfig } from 'next';
 
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "script-src 'self' 'unsafe-inline'",
-  "connect-src 'self'",
-].join('; ');
+// A CSP das páginas HTML (com nonce por requisição, sem 'unsafe-inline' em script-src) é aplicada em
+// src/middleware.ts. Aqui fica apenas a política restritiva para respostas que não são HTML
+// (proxy /api, healthcheck), que nunca devem executar script nem ser embutidas.
+const apiContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
 
 const nextConfig: NextConfig = {
   output: 'standalone',
@@ -25,7 +17,6 @@ const nextConfig: NextConfig = {
       {
         source: '/(.*)',
         headers: [
-          { key: 'Content-Security-Policy', value: contentSecurityPolicy },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -35,6 +26,10 @@ const nextConfig: NextConfig = {
             value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
           },
         ],
+      },
+      {
+        source: '/api/(.*)',
+        headers: [{ key: 'Content-Security-Policy', value: apiContentSecurityPolicy }],
       },
       {
         source: '/(gestor|barbeiro|meus-agendamentos|redefinir-senha)(.*)',

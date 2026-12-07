@@ -58,8 +58,8 @@ public class BarbeiroController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('GESTOR')")
-    public ResponseEntity<Void> excluir(@PathVariable Long id) {
-        barbeiroService.excluir(id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<dev.vitor.barbearia.ProjetoBarber.notificacao.DesativacaoResultadoDTO> excluir(@PathVariable Long id) {
+        // 200 com a lista de agendamentos cancelados em cascata (o Gestor precisa avisar os clientes)
+        return ResponseEntity.ok(barbeiroService.excluir(id));
     }
 }

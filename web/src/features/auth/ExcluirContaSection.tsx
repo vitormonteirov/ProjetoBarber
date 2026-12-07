@@ -81,7 +81,7 @@ export function ExcluirContaSection() {
             autoComplete="current-password"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
-            className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-4 py-2.5 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+            className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-4 py-2.5 text-base text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           />
 
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

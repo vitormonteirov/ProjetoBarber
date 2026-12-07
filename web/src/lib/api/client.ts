@@ -99,11 +99,17 @@ export async function apiRequest<T>(
       throw new ApiError(message, response.status, problem);
     }
 
-    if (response.status === 204) {
+    // 202 Accepted (ex.: /auth/esqueci-senha), 204 e 205 podem vir sem corpo:
+    // ler como texto evita SyntaxError do response.json() em respostas vazias.
+    if (response.status === 204 || response.status === 205) {
       return undefined as T;
     }
 
-    return (await response.json()) as T;
+    const raw = await response.text();
+    if (!raw.trim()) {
+      return undefined as T;
+    }
+    return JSON.parse(raw) as T;
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {

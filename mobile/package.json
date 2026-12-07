@@ -30,6 +30,7 @@
   },
   "overrides": {
     "react-dom": "$react",
+    "cross-spawn": "^7.1.1",
     "@expo/fingerprint": {
       "minimatch": "^11.0.1"
     }

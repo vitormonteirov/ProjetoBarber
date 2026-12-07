@@ -378,3 +378,41 @@ export interface LinkRedefinicaoResponseDTO {
   nomeUsuario: string;
   expiraEm: string;
 }
+
+// ---------------------------------------------------------------------------
+// LGPD (Art. 18, II e V — Portabilidade e Acesso aos Dados do Titular)
+// ---------------------------------------------------------------------------
+
+/** Agendamento cancelado em cascata pela desativação de barbeiro/cliente (o Gestor avisa o cliente). */
+export interface AgendamentoCanceladoResumo {
+  agendamentoId: number;
+  dataHora: string;
+  barbeiroNome: string | null;
+  clienteNome: string | null;
+  clienteTelefone: string | null;
+}
+
+/** Resposta de DELETE /api/barbeiros/{id} e DELETE /api/clientes/{id} (200). */
+export interface DesativacaoResultadoDTO {
+  agendamentosCancelados: number;
+  agendamentos: AgendamentoCanceladoResumo[];
+}
+
+/** Atendimento na visão do titular (sem comissão do barbeiro nem identificação de funcionário). */
+export interface AtendimentoTitularDTO {
+  dataHoraAtendimento: string;
+  barbeiroNome: string;
+  servicoNome: string;
+  valorTabela: number | null;
+  valorPago: number;
+  formaPagamento: string | null;
+  descontoFidelidadeAplicado: boolean;
+}
+
+export interface DadosTitularLgpdDTO {
+  geradoEm: string;
+  perfil: ClienteResponseDTO;
+  fidelidade: FidelidadeClienteDTO;
+  agendamentos: AgendamentoResponseDTO[];
+  historicoAtendimentos: AtendimentoTitularDTO[];
+}

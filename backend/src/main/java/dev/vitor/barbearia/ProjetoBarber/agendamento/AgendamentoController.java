@@ -70,6 +70,12 @@ public class AgendamentoController {
         return ResponseEntity.ok(horarios);
     }
 
+    /**
+     * Cria um novo agendamento.
+     * <p>Regra de negócio intencional (balcão colaborativo): {@code ROLE_BARBEIRO} e {@code ROLE_GESTOR}
+     * podem criar reservas (cadastradas ou avulsas) na agenda de qualquer barbeiro ativo da barbearia;
+     * {@code ROLE_CLIENTE} só pode agendar para a própria conta.</p>
+     */
     @PostMapping
     @PreAuthorize("hasAnyRole('CLIENTE', 'BARBEIRO', 'GESTOR')")
     public ResponseEntity<AgendamentoResponseDTO> agendar(

@@ -46,8 +46,16 @@ function toDTO(dia: DiaForm): ExpedienteDiaDTO {
   };
 }
 
+/** Rótulos legíveis para leitores de tela (antes liam a chave JS crua, ex.: "horarioInicio"). */
+const ROTULO_CAMPO_HORARIO = {
+  horarioInicio: 'Início do expediente',
+  horarioFim: 'Fim do expediente',
+  pausaInicio: 'Início da pausa',
+  pausaFim: 'Fim da pausa',
+} as const;
+
 const inputClass =
-  'min-h-[40px] w-full rounded-[8px] border border-slate-700 bg-[#141C2E] px-2 py-1.5 text-sm text-slate-100 focus:border-sky-400 focus:outline-none disabled:opacity-40';
+  'min-h-[40px] w-full rounded-[8px] border border-slate-700 bg-[#141C2E] px-2 py-1.5 text-sm text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-40';
 
 export function HorariosTab() {
   return (
@@ -140,7 +148,7 @@ function ExpedienteSemanalSection() {
             id="expediente-barbeiro"
             value={barbeiroId ?? ''}
             onChange={(e) => setBarbeiroId(Number(e.target.value))}
-            className="mb-4 min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+            className="mb-4 min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             {barbeiros.map((b) => (
               <option key={b.id} value={b.id}>
@@ -194,7 +202,7 @@ function ExpedienteSemanalSection() {
                               <input
                                 type="time"
                                 step={1800}
-                                aria-label={`${campo} de ${d.nomeDia}`}
+                                aria-label={`${ROTULO_CAMPO_HORARIO[campo]} de ${d.nomeDia}`}
                                 disabled={!d.trabalha}
                                 value={d[campo]}
                                 onChange={(e) => atualizarDia(d.diaSemana, campo, e.target.value)}
@@ -298,7 +306,7 @@ function FeriadosSection() {
               min={getTodayIsoLocal()}
               value={data}
               onChange={(e) => setData(e.target.value)}
-              className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+              className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             />
           </div>
           <div>
@@ -313,7 +321,7 @@ function FeriadosSection() {
               value={descricao}
               onChange={(e) => setDescricao(e.target.value)}
               placeholder="Ex.: Natal"
-              className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+              className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] px-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             />
           </div>
         </div>

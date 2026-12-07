@@ -1,6 +1,6 @@
 package dev.vitor.barbearia.ProjetoBarber.gestor;
 
-import dev.vitor.barbearia.ProjetoBarber.ProjetoBarberApplication;
+import dev.vitor.barbearia.ProjetoBarber.config.TimeConfig;
 import dev.vitor.barbearia.ProjetoBarber.agendamento.AgendamentoRepository;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroModel;
 import dev.vitor.barbearia.ProjetoBarber.barbeiro.BarbeiroRepository;
@@ -37,7 +37,7 @@ class GestorDashboardServiceTest {
     @Mock
     private AtendimentoHistoricoRepository historicoRepository;
 
-    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-06-15T15:00:00Z"), ProjetoBarberApplication.ZONE_BRASILIA);
+    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-06-15T15:00:00Z"), TimeConfig.ZONE_BRASILIA);
     private GestorDashboardService gestorDashboardService;
 
     @BeforeEach
@@ -84,7 +84,7 @@ class GestorDashboardServiceTest {
     @Test
     @DisplayName("obterRelatorioPeriodo deve usar Clock injetado para intervalo padrão e agregar caixa diário diretamente no SQL")
     void obterRelatorioPeriodoDeveUsarClockETotalizarPorDiaNoSql() {
-        when(agendamentoRepository.countPorPeriodoEStatus(any(), any(), any())).thenReturn(0L);
+        when(agendamentoRepository.contarPorStatusNoPeriodo(any(), any())).thenReturn(List.of());
         when(historicoRepository.totalizarPorFormaPagamento(any(), any())).thenReturn(List.of());
         when(barbeiroRepository.findAll()).thenReturn(List.of());
         when(historicoRepository.totalizarPorBarbeiroEServico(any(), any())).thenReturn(List.of());

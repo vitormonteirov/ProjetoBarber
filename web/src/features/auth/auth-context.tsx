@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { useQueryClient } from '@tanstack/react-query';
 import type { LoginDTO, LoginResponseDTO, RegistroDTO, Role, SessionUser } from '@shared/types/api';
 import {
+  ApiError,
   clearStoredSession,
   getStoredToken,
   getStoredUserRaw,
@@ -11,6 +12,7 @@ import {
   saveStoredSession,
 } from '@/lib/api/client';
 import { authApi } from '@/lib/api/endpoints';
+import { calcularAtrasoRefreshMs, decodeJwtTimes } from './refresh-schedule';
 
 interface AuthContextValue {
   user: SessionUser | null;
@@ -43,18 +45,13 @@ function isValidSessionUser(value: unknown): value is SessionUser {
   );
 }
 
+function getJwtExpirationMs(token: string): number | null {
+  return decodeJwtTimes(token)?.expMs ?? null;
+}
+
 function isJwtExpired(token: string): boolean {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return true;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-    const decoded = JSON.parse(window.atob(padded)) as { exp?: number };
-    if (typeof decoded.exp !== 'number') return true;
-    return decoded.exp * 1000 <= Date.now();
-  } catch {
-    return true;
-  }
+  const expMs = getJwtExpirationMs(token);
+  return expMs === null || expMs <= Date.now();
 }
 
 export function getDefaultRouteForRole(role: Role): string {
@@ -94,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [sessionVersion, setSessionVersion] = useState(0);
 
   useEffect(() => {
     try {
@@ -124,12 +122,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => registerUnauthorizedHandler(null);
   }, [queryClient]);
 
+  // Renovação proativa silenciosa do JWT antes do vencimento (mantém barbeiro/gestor logados durante o expediente)
+  useEffect(() => {
+    if (!isHydrated || !user) return;
+    const token = getStoredToken();
+    if (!token) return;
+    const times = decodeJwtTimes(token);
+    if (times === null) return;
+
+    const now = Date.now();
+    const remainingMs = times.expMs - now;
+    if (remainingMs <= 0) {
+      clearStoredSession();
+      queryClient.clear();
+      setUser(null);
+      return;
+    }
+
+    const delayMs = calcularAtrasoRefreshMs(times, now);
+    let timerAtivo = true;
+
+    const timer = window.setTimeout(() => {
+      timerAtivo = false;
+      void authApi
+        .refresh()
+        .then((refreshed) => {
+          // O backend ROTACIONA o token: depois do refresh o antigo deixa de valer (após 60s de
+          // tolerância). Por isso o novo token é salvo mesmo que este efeito já tenha sido desmontado;
+          // só é descartado se a sessão mudou nesse meio-tempo (logout ou login em outra conta).
+          if (getStoredToken() !== token) return;
+          const refreshedUser = toSessionUser(refreshed);
+          saveStoredSession(refreshed.token, JSON.stringify(refreshedUser));
+          setUser(refreshedUser);
+          setSessionVersion((v) => v + 1);
+        })
+        .catch((err: unknown) => {
+          // 401 no refresh = sessão revogada ou token reutilizado (detecção de reuso no backend).
+          // O handler global de 401 ignora rotas /auth/*, então a limpeza é feita aqui.
+          if (err instanceof ApiError && err.status === 401 && getStoredToken() === token) {
+            clearStoredSession();
+            queryClient.clear();
+            setUser(null);
+          }
+          // Falhas transitórias de rede: o usuário segue autenticado até a expiração natural.
+        });
+    }, delayMs);
+
+    return () => {
+      // Cancela apenas o agendamento; um refresh já disparado precisa concluir e salvar o token novo.
+      if (timerAtivo) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [isHydrated, user, sessionVersion, queryClient]);
+
   const persistAuth = useCallback(
     (data: LoginResponseDTO): SessionUser => {
       const sessionUser = toSessionUser(data);
       queryClient.clear();
       saveStoredSession(data.token, JSON.stringify(sessionUser));
       setUser(sessionUser);
+      setSessionVersion((v) => v + 1);
       return sessionUser;
     },
     [queryClient],
