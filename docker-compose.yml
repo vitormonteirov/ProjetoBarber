@@ -6,7 +6,7 @@ x-logging: &default-logging
 
 services:
   caddy:
-    image: caddy:2.9.1-alpine
+    image: caddy:2.11.9-alpine
     container_name: projetobarber-caddy
     restart: unless-stopped
     depends_on:
