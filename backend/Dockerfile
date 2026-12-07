@@ -19,8 +19,10 @@ RUN ./mvnw clean package -DskipTests -B
 FROM eclipse-temurin:21.0.13.1_2-jre-alpine
 WORKDIR /app
 
-# Configura timezone padrão para America/Sao_Paulo e cria grupo/usuário não-root (sem instalar curl)
-RUN apk add --no-cache tzdata \
+# Configura timezone padrão para America/Sao_Paulo e cria grupo/usuário não-root (sem instalar curl).
+# --upgrade nos pacotes da base Alpine aplica correções de CVE (busybox, OpenSSL) publicadas antes
+# de sair uma nova tag da imagem eclipse-temurin.
+RUN apk add --no-cache --upgrade tzdata busybox ssl_client libcrypto3 libssl3 \
     && cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime \
     && echo "America/Sao_Paulo" > /etc/timezone \
     && addgroup -S barbergroup && adduser -S barberuser -G barbergroup
