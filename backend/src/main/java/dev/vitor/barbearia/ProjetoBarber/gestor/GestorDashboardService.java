@@ -329,12 +329,20 @@ public class GestorDashboardService {
      * Ordenação vem do Pageable (?sort= validado no controller). Sem sort explícito, aplica a ordem
      * padrão aqui em vez de um ORDER BY fixo na @Query (que conflitava com o sort dinâmico).
      */
-    private static Pageable comOrdenacaoPadrao(Pageable pageable) {
-        if (pageable == null || pageable.isUnpaged() || pageable.getSort().isSorted()) {
+    /**
+     * Ordenação padrão (mais recentes primeiro) sempre com desempate por {@code id}. Muitos atendimentos
+     * compartilham o mesmo horário de agenda; sem um critério único o PostgreSQL devolve empates em
+     * ordem arbitrária entre consultas LIMIT/OFFSET, e a exportação CSV paginada repetia/omitia linhas.
+     */
+    static Pageable comOrdenacaoPadrao(Pageable pageable) {
+        if (pageable == null || pageable.isUnpaged()) {
             return pageable;
         }
-        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
-                Sort.by(Sort.Direction.DESC, "dataHoraAtendimento"));
+        Sort base = pageable.getSort().isSorted()
+                ? pageable.getSort()
+                : Sort.by(Sort.Direction.DESC, "dataHoraAtendimento");
+        Sort estavel = base.getOrderFor("id") != null ? base : base.and(Sort.by(Sort.Direction.DESC, "id"));
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), estavel);
     }
 
     public static final long MAX_DIAS_RELATORIO = 366L;

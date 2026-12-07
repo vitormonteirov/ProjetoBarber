@@ -108,6 +108,25 @@ public class ClienteService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cliente não encontrado com ID: " + clienteId));
     }
 
+    /**
+     * Trava o cliente e confirma, já com o lock, que ele continua ativo. Usado por {@code agendar()} depois
+     * do lock do barbeiro (ordem barbeiro -> cliente): serializa a reserva com {@link #excluir}, que
+     * trava o mesmo registro antes de cancelar os agendamentos futuros. Sem isso, uma reserva no balcão
+     * que viu o cliente ativo podia ser gravada depois da desativação e escapar do cancelamento em cascata.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void bloquearEValidarAtivo(Long clienteId) {
+        if (clienteId == null) {
+            return;
+        }
+        bloquearParaAtualizacao(clienteId);
+        boolean ativo = clienteRepository.findAtivoById(clienteId).map(Boolean.TRUE::equals).orElse(false);
+        if (!ativo) {
+            throw new dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException(
+                    "Não é possível agendar para um cliente inativo.");
+        }
+    }
+
     @Transactional
     public ClienteModel criar(ClienteDTO dto) {
         String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
@@ -229,7 +248,8 @@ public class ClienteService {
      */
     @Transactional
     public dev.vitor.barbearia.ProjetoBarber.notificacao.DesativacaoResultadoDTO excluir(Long id) {
-        ClienteModel cliente = clienteRepository.findById(id)
+        // Lock no cliente: serializa com agendar() (que trava o mesmo registro e revalida "ativo").
+        ClienteModel cliente = clienteRepository.findByIdWithLock(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cliente não encontrado com ID: " + id));
         cliente.setAtivo(false);
         clienteRepository.save(cliente);

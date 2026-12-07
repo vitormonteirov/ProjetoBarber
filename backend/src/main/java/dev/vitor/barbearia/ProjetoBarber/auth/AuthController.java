@@ -65,17 +65,25 @@ public class AuthController {
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestAttribute(name = TokenService.REQUEST_ATTR_AUTH_TIME, required = false) Instant authTime,
             @RequestAttribute(name = TokenService.REQUEST_ATTR_JTI, required = false) String jti,
-            @RequestAttribute(name = TokenService.REQUEST_ATTR_EXPIRES_AT, required = false) Instant expiresAt) {
+            @RequestAttribute(name = TokenService.REQUEST_ATTR_EXPIRES_AT, required = false) Instant expiresAt,
+            jakarta.servlet.http.HttpServletRequest request) {
         if (userDetails == null || authTime == null) {
             throw new AccessDeniedException("Sessão inválida ou expirada.");
         }
         // Rotação: cada token só pode ser renovado uma vez. Um segundo refresh com o mesmo token (fora
         // da janela de tolerância) indica token duplicado/vazado: revoga todas as sessões da conta.
-        var uso = rotacaoSessaoRegistry.registrarUso(jti, expiresAt);
+        var uso = rotacaoSessaoRegistry.registrarUso(jti, expiresAt,
+                dev.vitor.barbearia.ProjetoBarber.security.RotacaoSessaoRegistry.impressaoDispositivo(request));
         if (uso == dev.vitor.barbearia.ProjetoBarber.security.RotacaoSessaoRegistry.ResultadoUso.REUSO_DETECTADO) {
             authService.revogarSessoes(userDetails.getUsername());
             throw new org.springframework.security.authentication.CredentialsExpiredException(
                     "Sessão encerrada por segurança. Faça login novamente.");
+        }
+        if (uso == dev.vitor.barbearia.ProjetoBarber.security.RotacaoSessaoRegistry.ResultadoUso.REUSO_MESMO_DISPOSITIVO) {
+            // Aba duplicada/restaurada com token velho ou retry tardio no mesmo dispositivo: recusa só
+            // este token; o celular e as demais abas (com o token já rotacionado) continuam logados.
+            throw new org.springframework.security.authentication.CredentialsExpiredException(
+                    "Esta sessão foi renovada em outra aba. Faça login novamente.");
         }
         return ResponseEntity.ok(authService.renovarSessao(userDetails.getUsername(), authTime));
     }

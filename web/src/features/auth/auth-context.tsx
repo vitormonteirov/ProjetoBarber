@@ -12,6 +12,7 @@ import {
   saveStoredSession,
 } from '@/lib/api/client';
 import { authApi } from '@/lib/api/endpoints';
+import { calcularAtrasoRefreshMs, decodeJwtTimes } from './refresh-schedule';
 
 interface AuthContextValue {
   user: SessionUser | null;
@@ -44,20 +45,8 @@ function isValidSessionUser(value: unknown): value is SessionUser {
   );
 }
 
-const REFRESH_BEFORE_EXPIRY_MS = 60 * 60 * 1000; // Renova 60 min antes do vencimento (token padrão 8h)
-
 function getJwtExpirationMs(token: string): number | null {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-    const decoded = JSON.parse(window.atob(padded)) as { exp?: number };
-    if (typeof decoded.exp !== 'number') return null;
-    return decoded.exp * 1000;
-  } catch {
-    return null;
-  }
+  return decodeJwtTimes(token)?.expMs ?? null;
 }
 
 function isJwtExpired(token: string): boolean {
@@ -138,10 +127,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!isHydrated || !user) return;
     const token = getStoredToken();
     if (!token) return;
-    const expMs = getJwtExpirationMs(token);
-    if (expMs === null) return;
+    const times = decodeJwtTimes(token);
+    if (times === null) return;
 
-    const remainingMs = expMs - Date.now();
+    const now = Date.now();
+    const remainingMs = times.expMs - now;
     if (remainingMs <= 0) {
       clearStoredSession();
       queryClient.clear();
@@ -149,7 +139,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const delayMs = Math.max(5_000, remainingMs - REFRESH_BEFORE_EXPIRY_MS);
+    const delayMs = calcularAtrasoRefreshMs(times, now);
     let timerAtivo = true;
 
     const timer = window.setTimeout(() => {

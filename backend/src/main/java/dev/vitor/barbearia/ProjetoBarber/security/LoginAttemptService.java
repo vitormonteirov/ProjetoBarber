@@ -60,6 +60,43 @@ public class LoginAttemptService {
         }
     }
 
+    /**
+     * Reserva atomicamente uma tentativa de login ANTES de validar a senha: confere o bloqueio e já
+     * contabiliza a tentativa numa única operação do mapa. Antes, a checagem e o registro da falha
+     * eram separados pelo BCrypt, então N requisições simultâneas passavam todas pela checagem e
+     * testavam N senhas, ignorando o limite. Um login bem-sucedido zera o contador
+     * ({@link #registrarSucesso}); uma falha não precisa ser registrada de novo.
+     */
+    public void reservarTentativa(String email) {
+        String key = SecurityUtils.normalizeEmail(email);
+        if (key == null) {
+            return;
+        }
+        Instant now = Instant.now(clock);
+        if (!garantirEspaco(key, now)) {
+            return;
+        }
+        boolean[] bloqueado = {false};
+        attempts.compute(key, (k, existing) -> {
+            if (existing != null && existing.isLockedAt(now)) {
+                bloqueado[0] = true;
+                return existing;
+            }
+            return proximoEstado(k, existing, now);
+        });
+        if (bloqueado[0]) {
+            log.warn("[AUTH LOCKOUT] Tentativa bloqueada para conta temporariamente travada: {}",
+                    SecurityUtils.maskEmail(key));
+            throw new LockedException(
+                    "Conta temporariamente bloqueada devido a múltiplas tentativas inválidas. Tente novamente em alguns minutos.");
+        }
+    }
+
+    /** Falha de uma tentativa já contabilizada por {@link #reservarTentativa}: só atualiza a métrica. */
+    public void registrarFalhaReservada() {
+        io.micrometer.core.instrument.Metrics.counter("barber.auth.login.falhas").increment();
+    }
+
     public void registrarFalha(String email) {
         io.micrometer.core.instrument.Metrics.counter("barber.auth.login.falhas").increment();
         String key = SecurityUtils.normalizeEmail(email);
@@ -67,36 +104,47 @@ public class LoginAttemptService {
             return;
         }
         Instant now = Instant.now(clock);
-        if (attempts.size() >= MAX_TRACKED_ACCOUNTS && !attempts.containsKey(key)) {
-            evictExpired(now);
-            if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
-                // Nunca descarta bloqueios ativos (antes: attempts.clear(), que liberava de uma vez
-                // todas as contas travadas — um atacante enchia o mapa com e-mails aleatórios para
-                // destravar a conta-alvo). Sacrifica só contadores de falha sem bloqueio vigente.
-                evictUnlocked(now);
-            }
-            if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
-                // Mapa ocupado só por bloqueios vigentes: não rastreia a nova conta (o rate limit por
-                // IP continua valendo) em vez de crescer sem limite ou soltar bloqueios existentes.
-                log.warn("[AUTH LOCKOUT] Limite de {} contas rastreadas atingido; falha não registrada para {}",
-                        MAX_TRACKED_ACCOUNTS, SecurityUtils.maskEmail(key));
-                return;
-            }
+        if (!garantirEspaco(key, now)) {
+            return;
         }
-        attempts.compute(key, (k, existing) -> {
-            if (existing == null || existing.isExpired(now, lockDuration)) {
-                int failures = 1;
-                Instant lockedUntil = failures >= maxFailedAttempts ? now.plus(lockDuration) : null;
-                return new AttemptState(failures, now, lockedUntil);
-            }
-            int failures = existing.failures + 1;
+        attempts.compute(key, (k, existing) -> proximoEstado(k, existing, now));
+    }
+
+    private AttemptState proximoEstado(String k, AttemptState existing, Instant now) {
+        if (existing == null || existing.isExpired(now, lockDuration)) {
+            int failures = 1;
             Instant lockedUntil = failures >= maxFailedAttempts ? now.plus(lockDuration) : null;
-            if (lockedUntil != null && existing.lockedUntil == null) {
-                log.warn("[AUTH LOCKOUT] Conta bloqueada por {} min após {} falhas consecutivas: {}",
-                        lockDuration.toMinutes(), failures, SecurityUtils.maskEmail(k));
-            }
             return new AttemptState(failures, now, lockedUntil);
-        });
+        }
+        int failures = existing.failures + 1;
+        Instant lockedUntil = failures >= maxFailedAttempts ? now.plus(lockDuration) : null;
+        if (lockedUntil != null && existing.lockedUntil == null) {
+            log.warn("[AUTH LOCKOUT] Conta bloqueada por {} min após {} falhas consecutivas: {}",
+                    lockDuration.toMinutes(), failures, SecurityUtils.maskEmail(k));
+        }
+        return new AttemptState(failures, now, lockedUntil);
+    }
+
+    /** @return {@code false} se o mapa está cheio só com bloqueios vigentes e a conta não pode ser rastreada. */
+    private boolean garantirEspaco(String key, Instant now) {
+        if (attempts.size() < MAX_TRACKED_ACCOUNTS || attempts.containsKey(key)) {
+            return true;
+        }
+        evictExpired(now);
+        if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
+            // Nunca descarta bloqueios ativos (antes: attempts.clear(), que liberava de uma vez
+            // todas as contas travadas — um atacante enchia o mapa com e-mails aleatórios para
+            // destravar a conta-alvo). Sacrifica só contadores de falha sem bloqueio vigente.
+            evictUnlocked(now);
+        }
+        if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
+            // Mapa ocupado só por bloqueios vigentes: não rastreia a nova conta (o rate limit por
+            // IP continua valendo) em vez de crescer sem limite ou soltar bloqueios existentes.
+            log.warn("[AUTH LOCKOUT] Limite de {} contas rastreadas atingido; tentativa não registrada para {}",
+                    MAX_TRACKED_ACCOUNTS, SecurityUtils.maskEmail(key));
+            return false;
+        }
+        return true;
     }
 
     public void registrarSucesso(String email) {

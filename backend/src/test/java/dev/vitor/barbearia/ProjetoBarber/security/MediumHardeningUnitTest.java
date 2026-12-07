@@ -152,6 +152,30 @@ class MediumHardeningUnitTest {
     }
 
     @Test
+    @DisplayName("LoginAttemptService.reservarTentativa limita tentativas simultâneas (antes de qualquer falha ser registrada)")
+    void reservarTentativaLimitaTentativasConcorrentes() {
+        LoginAttemptService service = new LoginAttemptService(Clock.fixed(FIXED_INSTANT, ZONE_BRASILIA), 5, 15);
+        String email = "alvo@barber.com";
+
+        // 5 logins em voo ao mesmo tempo: todos reservados, nenhum concluído ainda
+        for (int i = 0; i < 5; i++) {
+            assertDoesNotThrow(() -> service.reservarTentativa(email));
+        }
+        // A 6ª requisição simultânea já é recusada, sem chegar ao BCrypt
+        assertThrows(LockedException.class, () -> service.reservarTentativa(email));
+
+        // Sucesso zera o contador para o titular legítimo
+        LoginAttemptService outro = new LoginAttemptService(Clock.fixed(FIXED_INSTANT, ZONE_BRASILIA), 5, 15);
+        for (int i = 0; i < 4; i++) {
+            outro.reservarTentativa(email);
+        }
+        outro.registrarSucesso(email);
+        for (int i = 0; i < 4; i++) {
+            assertDoesNotThrow(() -> outro.reservarTentativa(email));
+        }
+    }
+
+    @Test
     @DisplayName("LoginAttemptService não libera bloqueios ativos quando o mapa enche (flood de e-mails aleatórios)")
     void loginAttemptServiceNaoLiberaBloqueiosAoEncherMapa() {
         Clock fixo = Clock.fixed(FIXED_INSTANT, ZONE_BRASILIA);

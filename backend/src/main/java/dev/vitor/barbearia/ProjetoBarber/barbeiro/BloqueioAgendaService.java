@@ -57,7 +57,8 @@ public class BloqueioAgendaService {
             throw new BusinessRuleException("O início do bloqueio deve ser anterior ao horário de término.");
         }
         Clock effectiveClock = clock != null ? clock : Clock.system(TimeConfig.ZONE_BRASILIA);
-        if (!dto.dataHoraFim().isAfter(LocalDateTime.now(effectiveClock))) {
+        LocalDateTime agora = LocalDateTime.now(effectiveClock);
+        if (!dto.dataHoraFim().isAfter(agora)) {
             throw new BusinessRuleException("Não é possível registrar um bloqueio totalmente no passado.");
         }
 
@@ -80,9 +81,12 @@ public class BloqueioAgendaService {
         if (bloqueioRepository.existsConflitoBloqueio(barbeiro.getId(), dto.dataHoraInicio(), dto.dataHoraFim())) {
             throw new ConflictException("Já existe um bloqueio de agenda sobreposto neste período.");
         }
+        // Só conflita com o que ainda não terminou: um atendimento das 09:00 que ficou AGENDADO (não foi
+        // concluído nem marcado como falta) não pode impedir o barbeiro de bloquear "o resto do dia" às 15:00.
+        LocalDateTime inicioConflito = dto.dataHoraInicio().isAfter(agora) ? dto.dataHoraInicio() : agora;
         if (conflitoAgendaChecker != null
                 && conflitoAgendaChecker.existeAgendamentoAtivoNoIntervalo(
-                barbeiro.getId(), dto.dataHoraInicio(), dto.dataHoraFim())) {
+                barbeiro.getId(), inicioConflito, dto.dataHoraFim())) {
             throw new ConflictException(
                     "Existem agendamentos marcados neste período. Remarque ou cancele os atendimentos antes de bloquear a agenda.");
         }

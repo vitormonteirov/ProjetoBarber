@@ -79,4 +79,30 @@ class ClienteServiceTest {
         assertEquals(0, usuario.getTokenVersionSeguro(), "Sem troca de e-mail, tokenVersion não deve ser incrementado");
         verify(usuarioRepository).save(usuario);
     }
+
+    @Test
+    @DisplayName("bloquearEValidarAtivo trava o cliente e recusa se ele foi desativado (leitura direta do banco)")
+    void bloquearEValidarAtivoRecusaClienteDesativado() {
+        ClienteModel emMemoria = ClienteModel.builder().id(3L).nome("Ana").ativo(true).build();
+        when(clienteRepository.findByIdWithLock(3L)).thenReturn(java.util.Optional.of(emMemoria));
+        // A entidade em memória ainda diz "ativo", mas o banco já tem a desativação commitada
+        when(clienteRepository.findAtivoById(3L)).thenReturn(java.util.Optional.of(false));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException.class,
+                () -> clienteService.bloquearEValidarAtivo(3L));
+        verify(clienteRepository).findByIdWithLock(3L);
+    }
+
+    @Test
+    @DisplayName("excluir trava o cliente (findByIdWithLock) antes de desativar")
+    void excluirTravaCliente() {
+        ClienteModel cliente = ClienteModel.builder().id(4L).nome("Bia").ativo(true).build();
+        when(clienteRepository.findByIdWithLock(4L)).thenReturn(java.util.Optional.of(cliente));
+
+        clienteService.excluir(4L);
+
+        verify(clienteRepository).findByIdWithLock(4L);
+        org.junit.jupiter.api.Assertions.assertFalse(cliente.getAtivo());
+    }
 }

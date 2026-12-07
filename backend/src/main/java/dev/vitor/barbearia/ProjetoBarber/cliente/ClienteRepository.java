@@ -51,4 +51,11 @@ public interface ClienteRepository extends JpaRepository<ClienteModel, Long> {
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT c FROM ClienteModel c WHERE c.id = :id")
     Optional<ClienteModel> findByIdWithLock(@Param("id") Long id);
+
+    /**
+     * Lê o status direto do banco (consulta escalar não reaproveita a entidade já carregada no contexto
+     * de persistência). Usada após {@link #findByIdWithLock} para enxergar uma desativação recém-commitada.
+     */
+    @Query("SELECT c.ativo FROM ClienteModel c WHERE c.id = :id")
+    Optional<Boolean> findAtivoById(@Param("id") Long id);
 }

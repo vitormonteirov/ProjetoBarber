@@ -153,4 +153,64 @@ class RotacaoSessaoRegistryTest {
         filter.doFilter(reqGet, resGet, mock(FilterChain.class));
         assertEquals(401, resGet.getStatus());
     }
+
+    @Test
+    @DisplayName("Reuso do MESMO dispositivo (aba duplicada) só recusa o token; de OUTRO dispositivo revoga tudo")
+    void reusoDistingueMesmoDispositivoDeOutro() {
+        RelogioMutavel relogio = new RelogioMutavel();
+        RotacaoSessaoRegistry registry = new RotacaoSessaoRegistry(relogio);
+        Instant exp = relogio.instant().plus(Duration.ofHours(8));
+
+        registry.registrarUso("jti-a", exp, "disp-1");
+        relogio.avancar(RotacaoSessaoRegistry.JANELA_TOLERANCIA.plusSeconds(1));
+        assertEquals(RotacaoSessaoRegistry.ResultadoUso.REUSO_MESMO_DISPOSITIVO,
+                registry.registrarUso("jti-a", exp, "disp-1"));
+        assertEquals(RotacaoSessaoRegistry.ResultadoUso.REUSO_DETECTADO,
+                registry.registrarUso("jti-a", exp, "disp-2"));
+
+        // Sem impressão registrada, todo reuso fora da tolerância continua tratado como vazamento
+        registry.registrarUso("jti-b", exp);
+        relogio.avancar(RotacaoSessaoRegistry.JANELA_TOLERANCIA.plusSeconds(1));
+        assertEquals(RotacaoSessaoRegistry.ResultadoUso.REUSO_DETECTADO,
+                registry.registrarUso("jti-b", exp, null));
+    }
+
+    @Test
+    @DisplayName("Impressão do dispositivo usa o IP resolvido pelo RateLimitingFilter + User-Agent, sem dado em claro")
+    void impressaoDispositivoUsaIpResolvidoEUserAgent() {
+        MockHttpServletRequest a = new MockHttpServletRequest("POST", "/api/auth/refresh");
+        a.setAttribute(RateLimitingFilter.CLIENT_IP_ATTRIBUTE, "203.0.113.5");
+        a.addHeader("User-Agent", "Chrome");
+        MockHttpServletRequest b = new MockHttpServletRequest("POST", "/api/auth/refresh");
+        b.setAttribute(RateLimitingFilter.CLIENT_IP_ATTRIBUTE, "203.0.113.5");
+        b.addHeader("User-Agent", "Chrome");
+        MockHttpServletRequest c = new MockHttpServletRequest("POST", "/api/auth/refresh");
+        c.setAttribute(RateLimitingFilter.CLIENT_IP_ATTRIBUTE, "198.51.100.9");
+        c.addHeader("User-Agent", "Chrome");
+
+        String ia = RotacaoSessaoRegistry.impressaoDispositivo(a);
+        assertEquals(ia, RotacaoSessaoRegistry.impressaoDispositivo(b));
+        assertNotEquals(ia, RotacaoSessaoRegistry.impressaoDispositivo(c));
+        assertFalse(ia.contains("203.0.113.5"));
+    }
+
+    @Test
+    @DisplayName("Registro de rotação permanece limitado mesmo com refresh em loop (sem nada expirado)")
+    void registroPermaneceLimitado() {
+        RelogioMutavel relogio = new RelogioMutavel();
+        RotacaoSessaoRegistry registry = new RotacaoSessaoRegistry(relogio);
+        Instant exp = relogio.instant().plus(Duration.ofHours(8));
+        int total = RotacaoSessaoRegistry.MAX_ENTRADAS + 6_000;
+        for (int i = 0; i < total; i++) {
+            if (i % 1_000 == 0) {
+                relogio.avancar(Duration.ofMillis(1));
+            }
+            registry.registrarUso("jti-" + i, exp, "disp");
+        }
+        assertTrue(registry.tamanho() <= RotacaoSessaoRegistry.MAX_ENTRADAS,
+                "Tamanho " + registry.tamanho() + " passou do limite");
+        // O mais recente continua rastreado (a evicção descarta os mais antigos)
+        assertEquals(RotacaoSessaoRegistry.ResultadoUso.REUSO_TOLERADO,
+                registry.registrarUso("jti-" + (total - 1), exp, "disp"));
+    }
 }

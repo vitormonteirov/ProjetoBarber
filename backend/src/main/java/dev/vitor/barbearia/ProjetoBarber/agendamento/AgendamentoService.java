@@ -373,6 +373,11 @@ public class AgendamentoService {
         if (Boolean.FALSE.equals(barbeiro.getAtivo())) {
             throw new BusinessRuleException("O barbeiro selecionado está inativo.");
         }
+        // Ordem de locks: barbeiro -> cliente. Revalida "ativo" já com o lock para não gravar uma reserva
+        // para um cliente desativado em paralelo (o cancelamento em cascata já teria rodado).
+        if (cliente != null && cliente.getId() != null) {
+            clienteService.bloquearEValidarAtivo(cliente.getId());
+        }
 
         // Re-verifica idempotência após o lock pessimista para absorver retries simultâneos com a mesma chave
         if (idempotencyKeyEscopada != null) {
@@ -825,7 +830,11 @@ public class AgendamentoService {
 
         AtendimentoHistoricoModel historicoSalvo = historicoRepository.save(historico);
 
-        if (valorTabela != null && valorPago.compareTo(valorTabela) != 0) {
+        // Desconto de fidelidade (valor pago MENOR que a tabela) é esperado: não é divergência de caixa.
+        // Fidelidade com valor MAIOR que a tabela continua auditado.
+        boolean descontoFidelidadeEsperado = descontoFidelidadeAplicado
+                && valorTabela != null && valorPago.compareTo(valorTabela) < 0;
+        if (valorTabela != null && valorPago.compareTo(valorTabela) != 0 && !descontoFidelidadeEsperado) {
             log.warn("[AUDITORIA CAIXA] Divergência de valor no fechamento: agendamentoId={}, barbeiroId={}, valorTabela={}, valorPago={}, descontoFidelidade={}, operador={}, isGestor={}",
                     agendamentoId,
                     barbeiro.getId(),

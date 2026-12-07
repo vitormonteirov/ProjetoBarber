@@ -41,6 +41,8 @@ import java.util.regex.Pattern;
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     public static final String INTERNAL_PROXY_SECRET_HEADER = "X-Internal-Proxy-Secret";
+    /** Atributo de requisição com o IP real do cliente já validado por este filtro. */
+    public static final String CLIENT_IP_ATTRIBUTE = "barber.clientIp";
 
     private static final long WINDOW_MS = 60_000L;
     private static final int MAX_TRACKED_IPS = 10_000;
@@ -90,13 +92,18 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
 
-        if (!enabled) {
+        String uri = request.getRequestURI();
+        if (uri == null || !uri.startsWith("/api/")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String uri = request.getRequestURI();
-        if (uri == null || !uri.startsWith("/api/")) {
+        // IP real resolvido uma única vez (com as mesmas regras anti-spoofing) e disponibilizado
+        // para outros componentes, como a detecção de reuso de token no /api/auth/refresh.
+        String clientIp = resolveClientIp(request);
+        request.setAttribute(CLIENT_IP_ATTRIBUTE, clientIp);
+
+        if (!enabled) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -111,7 +118,6 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         boolean isAuthRoute = isCredentialRoute(uri);
         int limit = isAuthRoute ? authLimitPerMinute : apiLimitPerMinute;
         String bucketType = isAuthRoute ? "AUTH" : "API";
-        String clientIp = resolveClientIp(request);
         String key = bucketType + ":" + clientIp;
 
         long now = clock.millis();

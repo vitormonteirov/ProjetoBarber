@@ -174,6 +174,10 @@ class AgendamentoServiceTest {
 
         ConflictException exception = assertThrows(ConflictException.class, () -> agendamentoService.agendar(dto));
         assertTrue(exception.getMessage().contains("conflito de agenda"));
+        // Ordem barbeiro -> cliente: o cliente é travado e revalidado depois do lock do barbeiro
+        var ordem = inOrder(barbeiroService, clienteService);
+        ordem.verify(barbeiroService).buscarPorIdComLock(1L);
+        ordem.verify(clienteService).bloquearEValidarAtivo(1L);
         verify(agendamentoRepository, never()).save(any());
     }
 

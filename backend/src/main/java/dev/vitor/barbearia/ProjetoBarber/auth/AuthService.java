@@ -109,7 +109,7 @@ public class AuthService {
     public LoginResponseDTO login(LoginDTO dto) {
         String emailNormalizado = SecurityUtils.normalizeEmail(dto.email());
         if (loginAttemptService != null) {
-            loginAttemptService.verificarNaoBloqueado(emailNormalizado);
+            loginAttemptService.reservarTentativa(emailNormalizado);
         }
 
         var authToken = new UsernamePasswordAuthenticationToken(emailNormalizado, dto.senha());
@@ -118,7 +118,7 @@ public class AuthService {
             authentication = authenticationManager.authenticate(authToken);
         } catch (AuthenticationException ex) {
             if (loginAttemptService != null) {
-                loginAttemptService.registrarFalha(emailNormalizado);
+                loginAttemptService.registrarFalhaReservada();
             }
             throw ex;
         }

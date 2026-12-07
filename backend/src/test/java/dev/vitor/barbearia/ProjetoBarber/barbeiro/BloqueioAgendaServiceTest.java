@@ -75,4 +75,32 @@ class BloqueioAgendaServiceTest {
 
         verify(bloqueioRepository).findByDataHoraFimGreaterThanEqual(inicioEsperado, pageable);
     }
+
+    @Test
+    @DisplayName("Bloquear 'o resto do dia' ignora agendamentos já passados que ficaram AGENDADO (checa a partir de agora)")
+    void conflitoComAgendamentosConsideraSomenteDeAgoraEmDiante() {
+        BarbeiroModel barbeiro = BarbeiroModel.builder()
+                .id(7L).nome("Marcos").email("marcos@barber.com").ativo(true).build();
+        LocalDateTime[] intervaloConsultado = new LocalDateTime[2];
+        ConflitoAgendaBarbeiroChecker checker = (barbeiroId, inicio, fim) -> {
+            intervaloConsultado[0] = inicio;
+            intervaloConsultado[1] = fim;
+            return false;
+        };
+        BloqueioAgendaService service = new BloqueioAgendaService(bloqueioRepository, barbeiroRepository, fixedClock, checker);
+
+        // Clock fixo = 2026-07-10 12:00 BRT; bloqueio começa às 08:00 (passado) e vai até 20:00
+        BloqueioAgendaDTO dto = new BloqueioAgendaDTO(
+                7L,
+                LocalDateTime.of(2026, 7, 10, 8, 0),
+                LocalDateTime.of(2026, 7, 10, 20, 0),
+                "Saída antecipada");
+        when(barbeiroRepository.findByIdWithLock(7L)).thenReturn(Optional.of(barbeiro));
+        when(bloqueioRepository.save(any(BloqueioAgendaModel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.criarBloqueio(dto, "gestor@barber.com", true);
+
+        assertEquals(LocalDateTime.of(2026, 7, 10, 12, 0), intervaloConsultado[0]);
+        assertEquals(LocalDateTime.of(2026, 7, 10, 20, 0), intervaloConsultado[1]);
+    }
 }
