@@ -32,7 +32,10 @@ ENV NODE_ENV=production \
     PORT=3000 \
     TZ=America/Sao_Paulo
 
-RUN apk add --no-cache tzdata \
+# apk upgrade aplica as correções de CVE dos pacotes da base Alpine publicadas antes de sair
+# uma nova tag da imagem node (mesma ideia do --upgrade no backend/Dockerfile).
+RUN apk upgrade --no-cache \
+    && apk add --no-cache tzdata \
     && cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime \
     && echo "America/Sao_Paulo" > /etc/timezone \
     && addgroup -S nodejs && adduser -S nextjs -G nodejs \
