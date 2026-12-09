@@ -8,7 +8,7 @@
 
 - **Produto:** Sistema fullstack single-tenant para a **Tenório's Barbearia** (agendamentos online, fila de atendimento, caixa/histórico imutável, cálculo de comissões, bloqueios de agenda, programa de fidelidade e gestão de equipe/serviços).
 - **Idioma de UI, domínio e comunicação:** Português do Brasil (`pt-BR`), fuso horário padrão `America/Sao_Paulo` e moeda BRL (`R$`).
-- **Deploy alvo:** VPS via **Docker Compose** (`caddy:2.9.1-alpine` TLS proxy + `postgres:16.8-alpine` + `backend` Java 21 + `web` Next.js Standalone) em redes segmentadas (`edge_net`, `app_net`, `db_net`).
+- **Deploy alvo:** VPS via **Docker Compose** (`caddy:2.11.9-alpine` TLS proxy + `postgres:16.16-alpine` + `backend` Java 21 + `web` Next.js Standalone) em redes segmentadas (`edge_net`, `app_net`, `db_net`).
 
 ---
 
@@ -27,7 +27,7 @@
 | **Jackson BOM** | `3.1.9` | Overridden via `<jackson-bom.version>` |
 | **JJWT (`io.jsonwebtoken`)** | `0.12.7` | `jjwt-api`, `jjwt-impl`, `jjwt-jackson`; algoritmo fixado em `HS256` com `jti` e `tv` (`tokenVersion`) |
 | **Springdoc OpenAPI UI** | `3.2.1` | Compatível com Spring Boot 4.1; desabilitado por padrão em `prod` |
-| **PostgreSQL Driver / DB** | `postgresql` (runtime) / `postgres:16.8-alpine` | Todos os perfis (`dev`, `prod` e testes) utilizam PostgreSQL + Flyway (`ddl-auto=validate`) |
+| **PostgreSQL Driver / DB** | `postgresql` (runtime) / `postgres:16.16-alpine` | Todos os perfis (`dev`, `prod` e testes) utilizam PostgreSQL + Flyway (`ddl-auto=validate`) |
 | **Testcontainers** | `2.0.5` (`testcontainers-postgresql`, `spring-boot-testcontainers`) | Suítes de integração executam contra `postgres:16-alpine` real via Docker |
 | **ArchUnit** | `1.4.1` (`archunit-junit5`, test) | `ArquiteturaPacotesTest` garante no CI o grafo de pacotes acíclico e as folhas do DAG |
 | **Micrometer Prometheus** | gerenciado pelo Spring Boot (`micrometer-registry-prometheus`, runtime) | `/actuator/prometheus` só de redes internas Docker/loopback; `build-info` preenche `/actuator/info` |
