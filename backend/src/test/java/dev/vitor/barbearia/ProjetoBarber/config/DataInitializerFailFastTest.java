@@ -49,6 +49,13 @@ class DataInitializerFailFastTest {
                 true, true, "jdbc:postgresql://postgres:5432/barber_db",
                 "ChangeMe_StrongProdPass!2026", STRONG_JWT, "gestor@barber.com", STRONG_PASS));
 
+        // Defaults de banco do perfil dev (públicos no repositório) nunca podem chegar a prod
+        for (String senhaDevPublica : new String[]{"postgres", "BarberDev@2026!"}) {
+            assertThrows(IllegalStateException.class, () -> validarBasico(
+                    true, true, "jdbc:postgresql://postgres:5432/barber_db",
+                    senhaDevPublica, STRONG_JWT, "gestor@barber.com", STRONG_PASS));
+        }
+
         // JWT_SECRET de desenvolvimento conhecido deve ser rejeitado (hashes legados cobertos em KNOWN_INSECURE_JWT_SECRET_SHA256)
         assertTrue(DataInitializer.KNOWN_INSECURE_JWT_SECRET_SHA256.size() >= 4);
         assertThrows(IllegalStateException.class, () -> validarBasico(
