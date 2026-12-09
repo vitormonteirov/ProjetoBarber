@@ -45,7 +45,10 @@ public class DataInitializer implements CommandLineRunner {
             "d1425b8f230f324064d0f670fd8135ae2b8fa7c0216790597d98f7d8986d0438",
             "3c0cb05ca65101881928300845a7ff942d0938518613bc1b7716cdc949b4dac3",
             "718d9a240900caccb43cdaf4cc60d2e2e796f44428dc6fccb8979efb718bec69",
-            "3e584af78e1a6a4846beff7b850b7e06920d63920de571b70c5c2f4ff077c99e"
+            "3e584af78e1a6a4846beff7b850b7e06920d63920de571b70c5c2f4ff077c99e",
+            // Defaults de banco do perfil dev / docker-compose.local-db.yml (públicos no repositório)
+            "a942b37ccfaf5a813b1432caa209a43b9d144e47ad0de1549c289c253e556cd5",
+            "e8269e0dba63c415a6601b105b9bd5eb4cb4401d334e3be3c25a1ba56e7eca69"
     );
 
     private final UsuarioRepository usuarioRepository;

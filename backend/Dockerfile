@@ -20,9 +20,11 @@ FROM eclipse-temurin:21.0.13.1_2-jre-alpine
 WORKDIR /app
 
 # Configura timezone padrão para America/Sao_Paulo e cria grupo/usuário não-root (sem instalar curl).
-# --upgrade nos pacotes da base Alpine aplica correções de CVE (busybox, OpenSSL) publicadas antes
-# de sair uma nova tag da imagem eclipse-temurin.
-RUN apk add --no-cache --upgrade tzdata busybox ssl_client libcrypto3 libssl3 \
+# apk upgrade aplica as correções de CVE de todos os pacotes da base Alpine (busybox, OpenSSL,
+# sqlite-libs...) publicadas antes de sair uma nova tag da imagem eclipse-temurin, sem depender de
+# uma lista fixa de pacotes que fica desatualizada.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache tzdata \
     && cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime \
     && echo "America/Sao_Paulo" > /etc/timezone \
     && addgroup -S barbergroup && adduser -S barberuser -G barbergroup
