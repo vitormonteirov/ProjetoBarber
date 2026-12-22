@@ -20,12 +20,13 @@
 | Componente | Versão Atual | Observações |
 | :--- | :--- | :--- |
 | **Java (JDK/JRE)** | `21` (`eclipse-temurin:21.0.13.1_2-*-alpine`) | `MaxRAMPercentage=60` (folga de memória nativa no `mem_limit: 768m`), Virtual Threads habilitadas (`spring.threads.virtual.enabled=true`), `exec` PID 1 e `app.jar` somente leitura |
-| **Spring Boot** | `4.1.3` | Não fazer downgrade sem necessidade; resolvido via Maven Central |
+| **Spring Boot** | `4.1.4` | Não fazer downgrade sem necessidade; resolvido via Maven Central |
 | **Apache Maven (Wrapper)** | `3.9.16` (`wrapperVersion=3.3.4`) | `distributionType=only-script` — usar `./mvnw` / `.\mvnw.cmd` |
-| **Apache Tomcat** | `11.0.26` | Overridden via `<tomcat.version>`; `server.forward-headers-strategy=none` |
-| **Logback** | `1.6.3` | Overridden via `<logback.version>` |
-| **Jackson BOM** | `3.1.9` | Overridden via `<jackson-bom.version>` |
-| **JJWT (`io.jsonwebtoken`)** | `0.12.7` | `jjwt-api`, `jjwt-impl`, `jjwt-jackson`; algoritmo fixado em `HS256` com `jti` e `tv` (`tokenVersion`) |
+| **Apache Tomcat** | `11.0.30` | Gerenciado pelo Spring Boot (sem override; não fixar versão abaixo da do BOM); `server.forward-headers-strategy=none` |
+| **Logback** | `1.6.10` | Overridden via `<logback.version>` |
+| **Jackson BOM** | `3.1.10` (Jackson 2: `2.21.10`, usado pelo JJWT) | Overridden via `<jackson-bom.version>` e `<jackson-2-bom.version>` |
+| **Dependências de teste fixadas** | `commons-codec` `1.23.0`, `objenesis` `3.6`, `org.json` `20261213` | Correções de segurança; `org.json` substitui `android-json` (excluída, sem correção) |
+| **JJWT (`io.jsonwebtoken`)** | `0.12.7` | `jjwt-api`, `jjwt-impl`, `jjwt-jackson`; algoritmo fixado em `HS256` com `jti` e `tv` (`tokenVersion`); descompressão desativada no parser (`zip().clear()`, CVE-2026-142242 sem versão corrigida) — não remover |
 | **Springdoc OpenAPI UI** | `3.2.1` | Compatível com Spring Boot 4.1; desabilitado por padrão em `prod` |
 | **PostgreSQL Driver / DB** | `postgresql` (runtime) / `postgres:16.16-alpine` | Todos os perfis (`dev`, `prod` e testes) utilizam PostgreSQL + Flyway (`ddl-auto=validate`) |
 | **Testcontainers** | `2.0.5` (`testcontainers-postgresql`, `spring-boot-testcontainers`) | Suítes de integração executam contra `postgres:16-alpine` real via Docker |
@@ -43,7 +44,7 @@
 | **TanStack React Query** | `^5.62.0` | Cache assíncrono (sem retry em 4xx; limpo em logout/401/troca de conta) |
 | **Lucide React** | `^0.468.0` | Ícones |
 | **ESLint** | `^9.16.0` | `eslint-config-next` `^15.1.0` |
-| **Vitest** | `^5` (+ `jsdom` `^26`, `@testing-library/react` `^16`; config em `vitest.config.mts` com JSX via Oxc) | `npm test` — testes unitários e de componentes (rodam no CI) |
+| **Vitest** | `^5` (+ `jsdom` `^27`, `@testing-library/react` `^16`; config em `vitest.config.mts` com JSX via Oxc) | `npm test` — testes unitários e de componentes (rodam no CI) |
 
 ### Mobile (`mobile/package.json`)
 | Componente | Versão Atual | Observações |
@@ -65,7 +66,7 @@ O frontend legado em HTML/JS vanilla (`frontend/`) foi substituído por uma arqu
 
 ```text
 ProjetoBarber/
-├── backend/                  # API REST Java 21 + Spring Boot 4.1.3 + Flyway + PostgreSQL 16
+├── backend/                  # API REST Java 21 + Spring Boot 4.1.4 + Flyway + PostgreSQL 16
 │   ├── src/main/java/dev/vitor/barbearia/ProjetoBarber/
 │   │   ├── agendamento/      # Agendamento, BarbeiroAgendamentoController, ClienteFidelidadeController (/me/exportar), DesativacaoAgendamentoListener, ConflitoAgendaBarbeiroCheckerImpl
 │   │   ├── auth/             # Login (lockout), registro, refresh com rotação, logout (revogação), alteração de senha e ExclusaoContaService (orquestra a autoexclusão LGPD)

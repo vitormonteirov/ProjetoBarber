@@ -113,6 +113,8 @@ public class TokenService {
                     // Valida exp/iat com o mesmo Clock injetado usado na emissão (testes determinísticos)
                     .clock(() -> Date.from(Instant.now(clock)))
                     .requireIssuer(issuer)
+                    // Tokens emitidos aqui nunca são comprimidos: sem descompressão (CVE-2026-142242)
+                    .zip().clear().and()
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
