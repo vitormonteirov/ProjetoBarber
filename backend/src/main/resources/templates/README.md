@@ -84,7 +84,7 @@ Ao longo do desenvolvimento, a aplicação passou por marcos incrementais de arq
 
 10. **Auditoria e Atualização de Segurança**:
     - Análise de vulnerabilidades via Mend.io / Inspeção de Dependências.
-    - Atualização explícita no `pom.xml` das versões seguras para `tomcat-embed` (11.0.26), `logback` (1.6.3) e `jackson-bom` (3.1.7).
+    - Atualização explícita no `pom.xml` das versões seguras para `logback` (1.6.3) e `jackson-bom` (3.1.9); `tomcat-embed` (11.0.30) é gerenciado pelo Spring Boot 4.1.4.
 
 ---
 
@@ -351,9 +351,9 @@ O gerenciador de dependências (`pom.xml`) possui travas explícitas de versão 
 
 | Componente | Versão Fixada | Motivo / Vulnerabilidades Mitigadas |
 | :--- | :--- | :--- |
-| **`org.apache.tomcat.embed`** | `11.0.26` | Corrige HTTP/2 Request Smuggling e desvio em WebSocket (CVE-2026-86350, CVE-2026-76183, CVE-2026-65637). |
+| **`org.apache.tomcat.embed`** | `11.0.30` (via Spring Boot 4.1.4, sem trava) | Corrige falha crítica no RewriteValve (CVE-2026-118028), HTTP/2 Request Smuggling e desvio em WebSocket (CVE-2026-86350, CVE-2026-76183, CVE-2026-65637). |
 | **`ch.qos.logback:logback-classic`** | `1.6.3` | Elimina risco de Path Traversal no MDC (CVE-2026-19880). |
-| **`tools.jackson.core:jackson-bom`** | `3.1.7` | Previne vulnerabilidades de ReDoS e DoS quadrático (CVE-2026-91777, CVE-2026-89407, CVE-2026-68497). |
+| **`tools.jackson.core:jackson-bom`** | `3.1.9` | Previne vulnerabilidades de ReDoS e DoS quadrático (CVE-2026-91777, CVE-2026-89407, CVE-2026-68497). |
 
 ---
 

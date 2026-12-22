@@ -20,9 +20,9 @@
 | Componente | Versão Atual | Observações |
 | :--- | :--- | :--- |
 | **Java (JDK/JRE)** | `21` (`eclipse-temurin:21.0.13.1_2-*-alpine`) | `MaxRAMPercentage=60` (folga de memória nativa no `mem_limit: 768m`), Virtual Threads habilitadas (`spring.threads.virtual.enabled=true`), `exec` PID 1 e `app.jar` somente leitura |
-| **Spring Boot** | `4.1.3` | Não fazer downgrade sem necessidade; resolvido via Maven Central |
+| **Spring Boot** | `4.1.4` | Não fazer downgrade sem necessidade; resolvido via Maven Central |
 | **Apache Maven (Wrapper)** | `3.9.16` (`wrapperVersion=3.3.4`) | `distributionType=only-script` — usar `./mvnw` / `.\mvnw.cmd` |
-| **Apache Tomcat** | `11.0.26` | Overridden via `<tomcat.version>`; `server.forward-headers-strategy=none` |
+| **Apache Tomcat** | `11.0.30` | Gerenciado pelo Spring Boot (sem override; não fixar versão abaixo da do BOM); `server.forward-headers-strategy=none` |
 | **Logback** | `1.6.3` | Overridden via `<logback.version>` |
 | **Jackson BOM** | `3.1.9` | Overridden via `<jackson-bom.version>` |
 | **JJWT (`io.jsonwebtoken`)** | `0.12.7` | `jjwt-api`, `jjwt-impl`, `jjwt-jackson`; algoritmo fixado em `HS256` com `jti` e `tv` (`tokenVersion`) |
@@ -65,7 +65,7 @@ O frontend legado em HTML/JS vanilla (`frontend/`) foi substituído por uma arqu
 
 ```text
 ProjetoBarber/
-├── backend/                  # API REST Java 21 + Spring Boot 4.1.3 + Flyway + PostgreSQL 16
+├── backend/                  # API REST Java 21 + Spring Boot 4.1.4 + Flyway + PostgreSQL 16
 │   ├── src/main/java/dev/vitor/barbearia/ProjetoBarber/
 │   │   ├── agendamento/      # Agendamento, BarbeiroAgendamentoController, ClienteFidelidadeController (/me/exportar), DesativacaoAgendamentoListener, ConflitoAgendaBarbeiroCheckerImpl
 │   │   ├── auth/             # Login (lockout), registro, refresh com rotação, logout (revogação), alteração de senha e ExclusaoContaService (orquestra a autoexclusão LGPD)
