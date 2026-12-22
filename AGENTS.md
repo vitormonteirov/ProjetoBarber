@@ -23,9 +23,10 @@
 | **Spring Boot** | `4.1.4` | Não fazer downgrade sem necessidade; resolvido via Maven Central |
 | **Apache Maven (Wrapper)** | `3.9.16` (`wrapperVersion=3.3.4`) | `distributionType=only-script` — usar `./mvnw` / `.\mvnw.cmd` |
 | **Apache Tomcat** | `11.0.30` | Gerenciado pelo Spring Boot (sem override; não fixar versão abaixo da do BOM); `server.forward-headers-strategy=none` |
-| **Logback** | `1.6.3` | Overridden via `<logback.version>` |
-| **Jackson BOM** | `3.1.9` | Overridden via `<jackson-bom.version>` |
-| **JJWT (`io.jsonwebtoken`)** | `0.12.7` | `jjwt-api`, `jjwt-impl`, `jjwt-jackson`; algoritmo fixado em `HS256` com `jti` e `tv` (`tokenVersion`) |
+| **Logback** | `1.6.10` | Overridden via `<logback.version>` |
+| **Jackson BOM** | `3.1.10` (Jackson 2: `2.21.10`, usado pelo JJWT) | Overridden via `<jackson-bom.version>` e `<jackson-2-bom.version>` |
+| **Dependências de teste fixadas** | `commons-codec` `1.23.0`, `objenesis` `3.6`, `org.json` `20261213` | Correções de segurança; `org.json` substitui `android-json` (excluída, sem correção) |
+| **JJWT (`io.jsonwebtoken`)** | `0.12.7` | `jjwt-api`, `jjwt-impl`, `jjwt-jackson`; algoritmo fixado em `HS256` com `jti` e `tv` (`tokenVersion`); descompressão desativada no parser (`zip().clear()`, CVE-2026-142242 sem versão corrigida) — não remover |
 | **Springdoc OpenAPI UI** | `3.2.1` | Compatível com Spring Boot 4.1; desabilitado por padrão em `prod` |
 | **PostgreSQL Driver / DB** | `postgresql` (runtime) / `postgres:16.16-alpine` | Todos os perfis (`dev`, `prod` e testes) utilizam PostgreSQL + Flyway (`ddl-auto=validate`) |
 | **Testcontainers** | `2.0.5` (`testcontainers-postgresql`, `spring-boot-testcontainers`) | Suítes de integração executam contra `postgres:16-alpine` real via Docker |

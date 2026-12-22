@@ -28,9 +28,22 @@
 	</scm>
 	<properties>
 		<java.version>21</java.version>
-		<logback.version>1.6.3</logback.version>
-		<jackson-bom.version>3.1.9</jackson-bom.version>
+		<!-- Correções de segurança ainda não trazidas pelo Spring Boot; remover quando o BOM alcançar estas versões -->
+		<logback.version>1.6.10</logback.version>
+		<jackson-bom.version>3.1.10</jackson-bom.version>
+		<jackson-2-bom.version>2.21.10</jackson-2-bom.version>
+		<commons-codec.version>1.23.0</commons-codec.version>
 	</properties>
+	<dependencyManagement>
+		<dependencies>
+			<!-- Transitiva do Mockito (test): CVE-2026-116486 -->
+			<dependency>
+				<groupId>org.objenesis</groupId>
+				<artifactId>objenesis</artifactId>
+				<version>3.6</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -79,6 +92,20 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+			<exclusions>
+				<!-- CVE-2026-110974: abandonada, sem correção; substituída por org.json abaixo -->
+				<exclusion>
+					<groupId>com.vaadin.external.google</groupId>
+					<artifactId>android-json</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<!-- Implementação de org.json exigida pelo JSONAssert -->
+		<dependency>
+			<groupId>org.json</groupId>
+			<artifactId>json</artifactId>
+			<version>20261213</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
