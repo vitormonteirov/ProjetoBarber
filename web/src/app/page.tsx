@@ -34,15 +34,15 @@ export default function HomePage() {
       {/* HERO MOBILE-FIRST */}
       <section className="border-b border-slate-800 bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.18),transparent_65%)] px-4 py-10 text-center sm:py-14">
         <div className="mx-auto max-w-4xl">
-          <div className="mx-auto mb-7 max-w-2xl overflow-hidden rounded-[20px] border border-sky-400/20 bg-[#050A14] shadow-[0_24px_60px_-20px_rgba(37,99,235,0.35)]">
+          <div className="mx-auto mb-8 max-w-md">
             <Image
-              src="/hero-tenorios.webp"
+              src="/logo-tenorios.png"
               alt="Tenório's Barbearia"
-              width={1372}
-              height={736}
+              width={1157}
+              height={485}
               priority
-              sizes="(max-width: 768px) 100vw, 672px"
-              className="h-auto w-full object-cover"
+              sizes="(max-width: 480px) 100vw, 448px"
+              className="h-auto w-full"
             />
           </div>
 

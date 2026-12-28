@@ -49,11 +49,11 @@ export default function RootLayout({
             <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-2.5 px-4">
               <Link href="/" aria-label="Tenório's Barbearia — Página inicial">
                 <Image
-                  src="/logo-tenorios.webp"
+                  src="/logo-tenorios.png"
                   alt="Tenório's Barbearia"
                   width={120}
-                  height={55}
-                  className="h-10 w-auto rounded-md border border-slate-800/70 bg-[#050A14] object-contain"
+                  height={50}
+                  className="h-10 w-auto"
                 />
               </Link>
               <span className="text-slate-300">

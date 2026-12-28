@@ -9,11 +9,11 @@ export default function NotFoundPage() {
       <div className="w-full rounded-[18px] border border-slate-800 bg-[#0E131F] p-8 shadow-xl">
         <div className="mx-auto mb-4 flex justify-center">
           <Image
-            src="/logo-tenorios.webp"
+            src="/logo-tenorios.png"
             alt="Tenório's Barbearia"
             width={148}
-            height={68}
-            className="h-12 w-auto rounded-lg border border-slate-800/80 bg-[#050A14] object-contain"
+            height={62}
+            className="h-14 w-auto"
           />
         </div>
         <p className="text-xs font-bold uppercase tracking-widest text-sky-400">Erro 404</p>

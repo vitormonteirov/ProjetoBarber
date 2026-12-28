@@ -57,12 +57,12 @@ export function Navbar() {
           aria-label="Tenório's Barbearia — Página inicial"
         >
           <Image
-            src="/logo-tenorios.webp"
+            src="/logo-tenorios.png"
             alt="Logo Tenório's Barbearia"
             width={120}
-            height={55}
+            height={50}
             priority
-            className="h-10 w-auto rounded-md border border-slate-800/80 bg-[#050A14] object-contain"
+            className="h-10 w-auto"
           />
           <span className="hidden text-base font-extrabold tracking-tight text-slate-100 sm:inline">
             Tenório&apos;s <span className="text-sky-400">Barber</span>

@@ -83,7 +83,7 @@ export default function HomeScreen() {
         <View style={styles.topRow}>
           <View style={styles.brandRow}>
             <Image
-              source={require('../../assets/logo-tenorios.webp')}
+              source={require('../../assets/simbolo-tenorios.png')}
               style={styles.logoSmall}
               resizeMode="contain"
               accessibilityLabel="Logo Tenório's Barbearia"

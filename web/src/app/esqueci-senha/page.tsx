@@ -53,11 +53,11 @@ export default function EsqueciSenhaPage() {
             <div className="mb-6 text-center">
               <div className="mx-auto mb-4 flex justify-center">
                 <Image
-                  src="/logo-tenorios.webp"
+                  src="/logo-tenorios.png"
                   alt="Tenório's Barbearia"
                   width={148}
-                  height={68}
-                  className="h-12 w-auto rounded-lg border border-slate-800/80 bg-[#050A14] object-contain"
+                  height={62}
+                  className="h-14 w-auto"
                 />
               </div>
               <h1 className="text-2xl font-extrabold text-slate-50">Esqueci minha senha</h1>
