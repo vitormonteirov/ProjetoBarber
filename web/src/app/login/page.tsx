@@ -144,7 +144,7 @@ function LoginPageContent() {
           </h1>
           <p className="mt-1.5 text-sm text-slate-300">
             {mode === 'login'
-              ? 'Entre como cliente, barbeiro ou gestor.'
+              ? 'Entre com seu e-mail e senha.'
               : 'Cadastro rápido para agendar seus horários.'}
           </p>
         </div>

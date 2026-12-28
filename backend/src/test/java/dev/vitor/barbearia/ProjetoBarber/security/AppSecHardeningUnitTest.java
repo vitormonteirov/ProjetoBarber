@@ -106,7 +106,7 @@ class AppSecHardeningUnitTest {
         securityFilter.doFilter(req, res, chain);
 
         assertEquals(401, res.getStatus());
-        assertTrue(res.getContentAsString().contains("revogada"));
+        assertTrue(res.getContentAsString().contains("Sua sessão foi encerrada"));
         verify(chain, never()).doFilter(any(), any());
     }
 

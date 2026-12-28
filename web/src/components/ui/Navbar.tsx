@@ -95,7 +95,6 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           <div
             className="hidden items-center gap-2 rounded-full border border-slate-800 bg-[#080A0F] px-3 py-1.5 text-xs font-semibold text-slate-300 sm:flex"
-            title="Status da conexão com o servidor Spring Boot"
           >
             <span
               className={[
@@ -112,8 +111,8 @@ export function Navbar() {
               {apiOnline === undefined
                 ? 'Conectando...'
                 : apiOnline
-                  ? 'Sistema Online'
-                  : 'Servidor Offline'}
+                  ? 'Online'
+                  : 'Indisponível'}
             </span>
           </div>
 

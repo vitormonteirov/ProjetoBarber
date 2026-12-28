@@ -367,7 +367,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 request != null ? request.getMethod() : "UNKNOWN",
                 request != null ? request.getRequestURI() : "UNKNOWN",
                 ex.getMessage(), ex);
-        String msg = "Ocorreu um erro interno inesperado no servidor.";
+        String msg = "Algo não funcionou como esperado. Tente novamente em instantes.";
         return buildProblem(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Erro Interno no Servidor",

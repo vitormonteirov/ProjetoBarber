@@ -224,7 +224,7 @@ class SecurityHardeningIntegrationTest {
         securityFilter.doFilter(req, res, chain);
 
         assertEquals(401, res.getStatus(), "Token de usuário desativado deve ser rejeitado imediatamente com HTTP 401");
-        assertTrue(res.getContentAsString().contains("Sua conta foi desativada ou revogada"));
+        assertTrue(res.getContentAsString().contains("Sua sessão foi encerrada"));
         verify(chain, never()).doFilter(req, res);
     }
 

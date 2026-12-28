@@ -301,7 +301,7 @@ As exceções capturadas pelo `GlobalExceptionHandler` devolvem respostas unifor
   "timestamp": "2026-10-21T14:50:00.123456",
   "status": 400,
   "error": "Violação de Regra de Negócio",
-  "message": "O barbeiro selecionado não está disponível no horário solicitado (conflito de agenda)."
+  "message": "Este horário acabou de ficar indisponível. Escolha outro horário."
 }
 ```
 

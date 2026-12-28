@@ -287,8 +287,8 @@ export default function AgendarScreen() {
             )}
             {servicosQuery.isSuccess && servicosQuery.data.length === 0 && (
               <EmptyState
-                title="Sem serviços ativos"
-                description="Nenhum serviço disponível no momento."
+                title="Nenhum serviço disponível"
+                description="Volte em breve para agendar seu horário."
               />
             )}
             {servicosQuery.isSuccess && servicosQuery.data.length > 0 && (
@@ -351,8 +351,8 @@ export default function AgendarScreen() {
             )}
             {barbeirosQuery.isSuccess && barbeirosQuery.data.length === 0 && (
               <EmptyState
-                title="Sem profissionais ativos"
-                description="Nenhum barbeiro disponível no momento."
+                title="Nenhum profissional disponível"
+                description="Volte em breve para agendar seu horário."
               />
             )}
             {barbeirosQuery.isSuccess && barbeirosQuery.data.length > 0 && (

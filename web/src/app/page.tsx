@@ -104,8 +104,8 @@ export default function HomePage() {
 
         {servicosQuery.isSuccess && servicosQuery.data.length === 0 && (
           <EmptyState
-            title="Nenhum serviço ativo no momento"
-            description="A barbearia ainda está atualizando o catálogo de serviços."
+            title="Nenhum serviço disponível no momento"
+            description="Volte em breve para conferir as novidades."
           />
         )}
 
@@ -174,8 +174,8 @@ export default function HomePage() {
 
           {barbeirosQuery.isSuccess && barbeirosQuery.data.length === 0 && (
             <EmptyState
-              title="Nenhum barbeiro ativo encontrado"
-              description="Cadastre ou ative profissionais no Painel do Gestor."
+              title="Nenhum profissional disponível no momento"
+              description="Volte em breve para conhecer nossa equipe."
             />
           )}
 

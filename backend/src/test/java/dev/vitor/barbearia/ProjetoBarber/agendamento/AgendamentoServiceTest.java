@@ -173,7 +173,7 @@ class AgendamentoServiceTest {
         when(agendamentoRepository.existsConflitoHorarioBarbeiro(eq(1L), eq(horarioFuturo), any(), eq(StatusAgendamento.AGENDADO))).thenReturn(true);
 
         ConflictException exception = assertThrows(ConflictException.class, () -> agendamentoService.agendar(dto));
-        assertTrue(exception.getMessage().contains("conflito de agenda"));
+        assertTrue(exception.getMessage().contains("acabou de ficar indisponível"));
         // Ordem barbeiro -> cliente: o cliente é travado e revalidado depois do lock do barbeiro
         var ordem = inOrder(barbeiroService, clienteService);
         ordem.verify(barbeiroService).buscarPorIdComLock(1L);
@@ -355,7 +355,7 @@ class AgendamentoServiceTest {
         when(bloqueioAgendaRepository.existsConflitoBloqueio(eq(1L), eq(horarioFuturo), eq(horarioFuturo.plusMinutes(40)))).thenReturn(true);
 
         ConflictException ex = assertThrows(ConflictException.class, () -> agendamentoService.agendar(dto));
-        assertTrue(ex.getMessage().contains("bloqueio de agenda/folga"));
+        assertTrue(ex.getMessage().contains("não está disponível neste horário"));
 
         // Verifica também que calcularHorariosDisponiveis oculta o intervalo bloqueado (ex: 15:00 às 16:00)
         java.time.LocalDate dataFutura = java.time.LocalDate.now().plusDays(2);

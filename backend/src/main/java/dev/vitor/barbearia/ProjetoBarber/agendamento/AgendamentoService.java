@@ -371,7 +371,7 @@ public class AgendamentoService {
         BarbeiroModel barbeiro = barbeiroService.buscarPorIdComLock(dto.barbeiroId())
                 .orElseThrow(() -> new ResourceNotFoundException("Barbeiro não encontrado com ID: " + dto.barbeiroId()));
         if (Boolean.FALSE.equals(barbeiro.getAtivo())) {
-            throw new BusinessRuleException("O barbeiro selecionado está inativo.");
+            throw new BusinessRuleException("O profissional selecionado não está disponível para agendamento.");
         }
         // Ordem de locks: barbeiro -> cliente. Revalida "ativo" já com o lock para não gravar uma reserva
         // para um cliente desativado em paralelo (o cancelamento em cascata já teria rodado).
@@ -414,7 +414,7 @@ public class AgendamentoService {
         // Regra 0.1: Verifica se há bloqueio pontual de agenda / folga para o barbeiro no intervalo
         if (bloqueioAgendaRepository != null
                 && bloqueioAgendaRepository.existsConflitoBloqueio(dto.barbeiroId(), inicio, fim)) {
-            throw new ConflictException("O barbeiro possui um bloqueio de agenda/folga registrado neste horário.");
+            throw new ConflictException("O profissional não está disponível neste horário. Escolha outro horário.");
         }
 
         // Regra 1: Limite diário de agendamento por dia do cliente com o mesmo barbeiro (apenas para cliente cadastrado)
@@ -447,7 +447,7 @@ public class AgendamentoService {
                 dto.barbeiroId(), inicio, fim, StatusAgendamento.AGENDADO);
 
         if (conflitoHorario) {
-            throw new ConflictException("O barbeiro selecionado não está disponível no horário solicitado (conflito de agenda).");
+            throw new ConflictException("Este horário acabou de ficar indisponível. Escolha outro horário.");
         }
 
         AgendamentoModel agendamento = AgendamentoModel.builder()
@@ -503,7 +503,7 @@ public class AgendamentoService {
                 && payloadHashAtual != null
                 && !existente.getIdempotencyPayloadHash().equals(payloadHashAtual)) {
             throw new ConflictException(
-                    "Esta Idempotency-Key já foi utilizada com parâmetros de agendamento diferentes.");
+                    "Este pedido já foi enviado com outros dados. Atualize a página e tente novamente.");
         }
         return existente;
     }
@@ -875,7 +875,7 @@ public class AgendamentoService {
                 throw new ResourceNotFoundException("Serviço não encontrado com ID: " + sId);
             }
             if (Boolean.FALSE.equals(servico.getAtivo())) {
-                throw new BusinessRuleException("O serviço selecionado está inativo: " + servico.getNome());
+                throw new BusinessRuleException("Este serviço não está mais disponível: " + servico.getNome());
             }
             ordenados.add(servico);
         }

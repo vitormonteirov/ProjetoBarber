@@ -123,7 +123,7 @@ public class SecurityFilter extends OncePerRequestFilter {
                 HttpStatus.UNAUTHORIZED,
                 "https://barber.dev/errors/account-disabled",
                 "Conta Desativada ou Sessão Revogada",
-                "Sua conta foi desativada ou revogada pelo administrador. Faça login novamente ou contate a gerência.");
+                "Sua sessão foi encerrada. Entre novamente ou fale com a barbearia.");
     }
 
     private String recuperarToken(HttpServletRequest request) {

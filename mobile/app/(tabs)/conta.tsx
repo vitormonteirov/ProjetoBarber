@@ -193,7 +193,7 @@ export default function ContaScreen() {
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.pageTitle}>Minha Conta</Text>
         <Text style={styles.pageSub}>
-          {user ? 'Dados do seu acesso atual.' : 'Entre como cliente, barbeiro ou gestor.'}
+          {user ? 'Dados do seu acesso atual.' : 'Entre com seu e-mail e senha.'}
         </Text>
 
         {user ? (

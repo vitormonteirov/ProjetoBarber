@@ -342,7 +342,7 @@ export function BookingWizard({
               {servicosQuery.isSuccess && servicosQuery.data.length === 0 && (
                 <EmptyState
                   title="Nenhum serviço disponível"
-                  description="Não há serviços ativos para agendamento no momento."
+                  description="Volte em breve para agendar seu horário."
                 />
               )}
               {servicosQuery.isSuccess && servicosQuery.data.length > 0 && (
@@ -432,7 +432,7 @@ export function BookingWizard({
               {barbeirosQuery.isSuccess && barbeirosQuery.data.length === 0 && (
                 <EmptyState
                   title="Nenhum profissional disponível"
-                  description="Não há barbeiros ativos no momento."
+                  description="Volte em breve para agendar seu horário."
                 />
               )}
               {barbeirosQuery.isSuccess && barbeirosQuery.data.length > 0 && (
