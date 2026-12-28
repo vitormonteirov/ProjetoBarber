@@ -307,6 +307,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 msg);
     }
 
+    @ExceptionHandler(LoginEmEsperaException.class)
+    public ResponseEntity<ProblemDetail> handleLoginEmEspera(LoginEmEsperaException ex) {
+        ProblemDetail problem = buildProblem(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "Aguarde para Tentar Novamente",
+                "https://barber.dev/errors/login-throttled",
+                ex.getMessage(),
+                ex.getMessage());
+        problem.setProperty("retryAfterSeconds", ex.getRetryAfterSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(problem);
+    }
+
     @ExceptionHandler(org.springframework.security.authentication.LockedException.class)
     public ProblemDetail handleLockedException(org.springframework.security.authentication.LockedException ex) {
         String msg = ex.getMessage() != null && !ex.getMessage().isBlank()
@@ -322,7 +336,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException ex) {
-        String msg = "Credenciais inválidas: verifique seu e-mail e senha.";
+        String msg = "Usuário ou senha inválidos, verifique e tente novamente.";
         return buildProblem(
                 HttpStatus.UNAUTHORIZED,
                 "Falha na Autenticação",

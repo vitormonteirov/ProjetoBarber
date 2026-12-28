@@ -7,8 +7,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Mail, Phone, User } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { getDefaultRouteForRole, useAuth } from '@/features/auth/auth-context';
+import { ApiError } from '@/lib/api/client';
 import { resolverDestinoInterno } from '@/lib/safe-redirect';
 import type { Role } from '@shared/types/api';
+import {
+  FALHAS_PARA_SUGERIR_RECUPERACAO,
+  formatarContagem,
+  obterEsperaLoginSegundos,
+} from '@shared/utils/login';
 
 type AuthMode = 'login' | 'register';
 
@@ -44,6 +50,30 @@ function LoginPageContent() {
   const [senha, setSenha] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [falhas, setFalhas] = useState({ email: '', total: 0 });
+  const [espera, setEspera] = useState<{ email: string; ate: number } | null>(null);
+  const [agora, setAgora] = useState(() => Date.now());
+
+  const emailAtual = email.trim().toLowerCase();
+  // A espera vale só para o e-mail que errou; outra pessoa no mesmo aparelho pode entrar normalmente.
+  const segundosRestantes =
+    mode === 'login' && espera?.email === emailAtual
+      ? Math.max(0, Math.ceil((espera.ate - agora) / 1000))
+      : 0;
+  const emEspera = segundosRestantes > 0;
+  const sugerirRecuperacao =
+    mode === 'login' &&
+    (emEspera || (falhas.email === emailAtual && falhas.total >= FALHAS_PARA_SUGERIR_RECUPERACAO));
+
+  useEffect(() => {
+    if (!espera) return;
+    const timer = window.setInterval(() => {
+      const instante = Date.now();
+      setAgora(instante);
+      if (instante >= espera.ate) setEspera(null);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [espera]);
 
   useEffect(() => {
     if (isHydrated && user) {
@@ -53,6 +83,7 @@ function LoginPageContent() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (emEspera) return;
     setErrorMsg(null);
 
     const telefoneDigitos = telefone.replace(/\D/g, '');
@@ -76,6 +107,19 @@ function LoginPageContent() {
 
       router.replace(resolveSafeNextRoute(nextParam, loggedUser.role));
     } catch (err) {
+      const esperaSegundos = err instanceof ApiError ? obterEsperaLoginSegundos(err.problem) : null;
+      if (mode === 'login' && esperaSegundos !== null) {
+        const instante = Date.now();
+        setAgora(instante);
+        setEspera({ email: emailAtual, ate: instante + esperaSegundos * 1000 });
+        return;
+      }
+      if (mode === 'login' && err instanceof ApiError && err.status === 401) {
+        setFalhas((prev) => ({
+          email: emailAtual,
+          total: prev.email === emailAtual ? prev.total + 1 : 1,
+        }));
+      }
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao autenticar.');
     } finally {
       setSubmitting(false);
@@ -153,6 +197,25 @@ function LoginPageContent() {
             className="mb-5 rounded-[10px] border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-200"
           >
             {errorMsg}
+          </div>
+        )}
+
+        {sugerirRecuperacao && (
+          <div
+            role="status"
+            className="mb-5 rounded-[10px] border border-sky-400/40 bg-sky-400/10 px-4 py-3 text-sm text-slate-200"
+          >
+            <p>
+              {emEspera
+                ? 'Foram muitas tentativas sem sucesso. Você pode aguardar para tentar de novo ou criar uma nova senha agora.'
+                : 'Não lembra a senha? Você pode criar uma nova pelo seu e-mail.'}
+            </p>
+            <Link
+              href="/esqueci-senha"
+              className="mt-1 inline-flex min-h-[44px] items-center font-semibold text-sky-400 hover:underline"
+            >
+              Criar uma nova senha
+            </Link>
           </div>
         )}
 
@@ -285,8 +348,12 @@ function LoginPageContent() {
             </p>
           )}
 
-          <Button type="submit" fullWidth size="lg" loading={submitting}>
-            {mode === 'login' ? 'Entrar' : 'Criar conta e continuar'}
+          <Button type="submit" fullWidth size="lg" loading={submitting} disabled={emEspera}>
+            {emEspera
+              ? `Tente de novo em ${formatarContagem(segundosRestantes)}`
+              : mode === 'login'
+                ? 'Entrar'
+                : 'Criar conta e continuar'}
           </Button>
         </form>
       </div>

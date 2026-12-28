@@ -53,7 +53,7 @@ docker compose logs --since 1h backend | grep "<correlationId>"
 ```
 
 ### Sinais de Alerta Comuns
-- **`[AUTH LOCKOUT]`**: 5+ falhas de login na mesma conta (bloqueio automático de 15 min). Verifique tentativa de credential stuffing.
+- **`[AUTH LOCKOUT]`**: 5+ falhas de login na mesma conta (espera progressiva: 30s, 1min, 5min e 15min; redefinir a senha libera na hora). Verifique tentativa de credential stuffing.
 - **`[RATE LIMIT]`**: Excesso de requisições por IP (`HTTP 429`).
 - **`[AUDITORIA CAIXA]`**: Conclusão de atendimento com `valorPago` divergente do `valorTabela` — revisar com o barbeiro/gestor.
 - **`[AUDITORIA BALCAO]`**: Barbeiro agendou atendimento na agenda de outro profissional (regra colaborativa de balcão).

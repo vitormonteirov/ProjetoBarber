@@ -40,6 +40,8 @@ export interface ApiProblemDetail {
   timestamp?: string;
   correlationId?: string;
   errors?: Record<string, string>;
+  /** Presente em respostas 429: segundos até a próxima tentativa. */
+  retryAfterSeconds?: number;
 }
 
 // --- Auth ---
