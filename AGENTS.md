@@ -43,6 +43,7 @@
 | **Tailwind CSS** | `^4.0.0` | Com `@tailwindcss/postcss` `^4.0.0` |
 | **TanStack React Query** | `^5.62.0` | Cache assíncrono (sem retry em 4xx; limpo em logout/401/troca de conta) |
 | **Lucide React** | `^0.468.0` | Ícones |
+| **Plus Jakarta Sans** | arquivo local (`web/src/app/fonts/`, licença OFL) | Via `next/font/local`; não voltar para `next/font/google` (o build dependeria do Google) |
 | **ESLint** | `^9.16.0` | `eslint-config-next` `^15.1.0` |
 | **Vitest** | `^5` (+ `jsdom` `^27`, `@testing-library/react` `^16`; config em `vitest.config.mts` com JSX via Oxc) | `npm test` — testes unitários e de componentes (rodam no CI) |
 
@@ -99,7 +100,7 @@ ProjetoBarber/
 │       ├── error.tsx / not-found.tsx  # Error Boundary global e página 404 estilizada
 │       └── api/
 │           ├── [...path]/route.ts     # Proxy interno endurecido (anti path-traversal, timeout, body limit, no-store)
-│           └── health/route.ts        # Liveness leve (/api/health: Docker + Navbar); health/ready/route.ts = readiness profundo (backend + PostgreSQL, cache 10s) p/ UptimeRobot
+│           └── health/route.ts        # Liveness leve (/api/health: Docker); health/ready/route.ts = readiness profundo (backend + PostgreSQL, cache 10s) p/ UptimeRobot e Navbar
 ├── mobile/                   # Expo Router + React Native (rotas em mobile/app/)
 ├── deploy/caddy/Caddyfile    # Reverse proxy TLS automático (Let's Encrypt), HSTS, access log JSON sem credenciais e IP real via trusted_proxies (CADDY_TRUSTED_PROXIES p/ Cloudflare)
 ├── scripts/

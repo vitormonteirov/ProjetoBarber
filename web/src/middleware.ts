@@ -22,9 +22,9 @@ export function middleware(request: NextRequest) {
     "frame-ancestors 'none'",
     "object-src 'none'",
     "img-src 'self' data: blob: https:",
-    "font-src 'self' data: https://fonts.gstatic.com",
+    "font-src 'self' data:",
     // Estilos inline continuam necessários (Next/Tailwind); o risco crítico de XSS está em script-src.
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "style-src 'self' 'unsafe-inline'",
     // 'unsafe-eval' somente em desenvolvimento (React Refresh / HMR).
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
     `connect-src 'self'${isDev ? ' ws: wss:' : ''}`,
