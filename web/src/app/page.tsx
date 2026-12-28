@@ -32,16 +32,17 @@ export default function HomePage() {
   return (
     <div>
       {/* HERO MOBILE-FIRST */}
-      <section className="border-b border-slate-800 bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.18),transparent_65%)] px-4 py-12 text-center sm:py-16">
-        <div className="mx-auto max-w-3xl">
-          <div className="mx-auto mb-5 flex justify-center">
+      <section className="border-b border-slate-800 bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.18),transparent_65%)] px-4 py-10 text-center sm:py-14">
+        <div className="mx-auto max-w-4xl">
+          <div className="mx-auto mb-7 max-w-2xl overflow-hidden rounded-[20px] border border-sky-400/20 bg-[#050A14] shadow-[0_24px_60px_-20px_rgba(37,99,235,0.35)]">
             <Image
-              src="/logo-tenorios.webp"
+              src="/hero-tenorios.webp"
               alt="Tenório's Barbearia"
-              width={180}
-              height={180}
+              width={1372}
+              height={736}
               priority
-              className="h-28 w-auto object-contain sm:h-36"
+              sizes="(max-width: 768px) 100vw, 672px"
+              className="h-auto w-full object-cover"
             />
           </div>
 
@@ -62,14 +63,14 @@ export default function HomePage() {
           <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               href="/agendar"
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-blue-600 px-6 text-base font-bold text-white hover:bg-blue-700 sm:w-auto"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-blue-600 px-7 text-base font-bold text-white shadow-lg shadow-blue-600/25 transition-colors hover:bg-blue-700 sm:w-auto"
             >
-              <span>Agendar Horário</span>
+              <span>Agende seu horário</span>
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </Link>
             <a
               href="#servicos"
-              className="inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] border border-slate-700 bg-[#141C2E] px-6 text-base font-semibold text-slate-100 hover:border-sky-400 sm:w-auto"
+              className="inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] border border-slate-700 bg-[#141C2E] px-6 text-base font-semibold text-slate-100 transition-colors hover:border-sky-400 sm:w-auto"
             >
               Ver Serviços e Preços
             </a>

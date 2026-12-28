@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Mail, Phone, User } from 'lucide-react';
@@ -85,6 +86,15 @@ function LoginPageContent() {
     <div className="mx-auto flex max-w-md flex-col px-4 py-10 sm:py-14">
       <div className="rounded-[18px] border border-slate-800 bg-[#0E131F] p-6 shadow-xl sm:p-8">
         <div className="mb-6 text-center">
+          <div className="mx-auto mb-4 flex justify-center">
+            <Image
+              src="/logo-tenorios.webp"
+              alt="Tenório's Barbearia"
+              width={160}
+              height={74}
+              className="h-14 w-auto rounded-lg border border-slate-800/80 bg-[#050A14] object-contain"
+            />
+          </div>
           <h1 className="text-2xl font-extrabold text-slate-50">
             {mode === 'login' ? 'Acessar Conta' : 'Criar Conta'}
           </h1>

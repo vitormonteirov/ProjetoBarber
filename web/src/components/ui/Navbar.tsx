@@ -59,10 +59,10 @@ export function Navbar() {
           <Image
             src="/logo-tenorios.webp"
             alt="Logo Tenório's Barbearia"
-            width={44}
-            height={44}
+            width={120}
+            height={55}
             priority
-            className="h-10 w-auto object-contain"
+            className="h-10 w-auto rounded-md border border-slate-800/80 bg-[#050A14] object-contain"
           />
           <span className="hidden text-base font-extrabold tracking-tight text-slate-100 sm:inline">
             Tenório&apos;s <span className="text-sky-400">Barber</span>

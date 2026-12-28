@@ -1,13 +1,20 @@
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { Calendar, Home, Scissors } from 'lucide-react';
+import { Calendar, Home } from 'lucide-react';
 
 export default function NotFoundPage() {
   return (
     <div className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-center justify-center px-4 py-12 text-center">
       <div className="w-full rounded-[18px] border border-slate-800 bg-[#0E131F] p-8 shadow-xl">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-sky-500/30 bg-sky-500/10 text-sky-400">
-          <Scissors className="h-6 w-6" aria-hidden="true" />
+        <div className="mx-auto mb-4 flex justify-center">
+          <Image
+            src="/logo-tenorios.webp"
+            alt="Tenório's Barbearia"
+            width={148}
+            height={68}
+            className="h-12 w-auto rounded-lg border border-slate-800/80 bg-[#050A14] object-contain"
+          />
         </div>
         <p className="text-xs font-bold uppercase tracking-widest text-sky-400">Erro 404</p>
         <h1 className="mt-1 text-2xl font-extrabold text-slate-50">Página não encontrada</h1>

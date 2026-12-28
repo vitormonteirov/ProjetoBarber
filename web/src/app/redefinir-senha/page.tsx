@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { CheckCircle2, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -97,6 +98,15 @@ export default function RedefinirSenhaPage() {
         ) : (
           <>
             <div className="mb-6 text-center">
+              <div className="mx-auto mb-4 flex justify-center">
+                <Image
+                  src="/logo-tenorios.webp"
+                  alt="Tenório's Barbearia"
+                  width={148}
+                  height={68}
+                  className="h-12 w-auto rounded-lg border border-slate-800/80 bg-[#050A14] object-contain"
+                />
+              </div>
               <h1 className="text-2xl font-extrabold text-slate-50">Criar nova senha</h1>
               <p className="mt-1.5 text-sm text-slate-300">Escolha uma senha com pelo menos 8 caracteres.</p>
             </div>
