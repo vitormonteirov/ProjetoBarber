@@ -117,7 +117,7 @@ async function proxyRequest(
     return NextResponse.json(
       {
         title: 'Requisição Inválida',
-        detail: 'Caminho da API inválido.',
+        detail: 'Endereço inválido.',
         status: 400,
       },
       {
@@ -205,8 +205,8 @@ async function proxyRequest(
       {
         title: isTimeout ? 'Tempo Limite Excedido' : 'Serviço Indisponível',
         detail: isTimeout
-          ? 'A API demorou mais que o esperado para responder.'
-          : 'Não foi possível alcançar a API do backend.',
+          ? 'A resposta demorou mais que o esperado. Tente novamente.'
+          : 'Serviço indisponível no momento. Tente novamente em instantes.',
         status,
       },
       {

@@ -113,7 +113,7 @@ export function EquipeTab() {
       showToast(
         action === 'updated'
           ? 'Dados e expediente do barbeiro atualizados!'
-          : 'Novo barbeiro cadastrado com acesso ROLE_BARBEIRO!',
+          : 'Novo barbeiro cadastrado! Ele já pode entrar com o e-mail e a senha informados.',
       );
       resetForm();
       invalidateEquipe();

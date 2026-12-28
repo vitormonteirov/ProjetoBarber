@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Alert,
   Linking,
@@ -14,6 +14,8 @@ import { useRouter } from 'expo-router';
 import { LogOut, Server, ShieldCheck, Trash2, User } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, radius, spacing, typography } from '@shared/theme/tokens';
+import { FALHAS_PARA_SUGERIR_RECUPERACAO, obterEsperaLoginSegundos } from '@shared/utils/login';
+import { ApiError } from '@/lib/api/client';
 import { getApiBaseUrl, setCustomApiBaseUrl } from '@/lib/api/config';
 import { authApi } from '@/lib/api/endpoints';
 import { getRoleLabel, useAuth } from '@/features/auth/auth-context';
@@ -45,6 +47,7 @@ export default function ContaScreen() {
   const [senha, setSenha] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [enviandoRecuperacao, setEnviandoRecuperacao] = useState(false);
+  const falhasLogin = useRef({ email: '', total: 0 });
 
   const [showExcluirConta, setShowExcluirConta] = useState(false);
   const [senhaExclusao, setSenhaExclusao] = useState('');
@@ -52,10 +55,6 @@ export default function ContaScreen() {
 
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [apiUrlInput, setApiUrlInput] = useState(() => getApiBaseUrl());
-
-  useEffect(() => {
-    setApiUrlInput(getApiBaseUrl());
-  }, [showServerConfig]);
 
   async function handleEsqueciSenha() {
     const trimmedEmail = email.trim();
@@ -116,10 +115,26 @@ export default function ContaScreen() {
         router.replace('/meus-horarios');
       }
     } catch (err) {
-      Alert.alert(
-        'Não foi possível entrar',
-        err instanceof Error ? err.message : 'Verifique suas credenciais.',
-      );
+      const mensagem = err instanceof Error ? err.message : 'Verifique suas credenciais.';
+      const emEspera = err instanceof ApiError && obterEsperaLoginSegundos(err.payload) !== null;
+      if (mode === 'login' && err instanceof ApiError && err.status === 401) {
+        const chave = trimmedEmail.toLowerCase();
+        const anterior = falhasLogin.current;
+        falhasLogin.current = { email: chave, total: anterior.email === chave ? anterior.total + 1 : 1 };
+      }
+      const sugerirRecuperacao =
+        mode === 'login' &&
+        (emEspera ||
+          (falhasLogin.current.email === trimmedEmail.toLowerCase() &&
+            falhasLogin.current.total >= FALHAS_PARA_SUGERIR_RECUPERACAO));
+      if (sugerirRecuperacao) {
+        Alert.alert('Não foi possível entrar', mensagem, [
+          { text: 'Fechar', style: 'cancel' },
+          { text: 'Esqueci minha senha', onPress: () => void handleEsqueciSenha() },
+        ]);
+      } else {
+        Alert.alert('Não foi possível entrar', mensagem);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -178,7 +193,7 @@ export default function ContaScreen() {
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.pageTitle}>Minha Conta</Text>
         <Text style={styles.pageSub}>
-          {user ? 'Dados do seu acesso atual.' : 'Entre como cliente, barbeiro ou gestor.'}
+          {user ? 'Dados do seu acesso atual.' : 'Entre com seu e-mail e senha.'}
         </Text>
 
         {user ? (
@@ -353,7 +368,10 @@ export default function ContaScreen() {
         {__DEV__ && (
           <View style={[styles.card, { marginTop: spacing.lg }]}>
             <Pressable
-              onPress={() => setShowServerConfig((prev) => !prev)}
+              onPress={() => {
+                setApiUrlInput(getApiBaseUrl());
+                setShowServerConfig((prev) => !prev);
+              }}
               style={styles.serverToggle}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

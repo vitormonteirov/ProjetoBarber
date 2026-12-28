@@ -83,7 +83,7 @@ export default function HomeScreen() {
         <View style={styles.topRow}>
           <View style={styles.brandRow}>
             <Image
-              source={require('../../assets/logo-tenorios.webp')}
+              source={require('../../assets/simbolo-tenorios.png')}
               style={styles.logoSmall}
               resizeMode="contain"
               accessibilityLabel="Logo Tenório's Barbearia"
@@ -112,7 +112,7 @@ export default function HomeScreen() {
                 ? 'Conectando'
                 : healthQuery.data
                   ? 'Online'
-                  : 'Offline'}
+                  : 'Indisponível'}
             </Text>
           </View>
         </View>
@@ -168,8 +168,8 @@ export default function HomeScreen() {
         )}
         {servicosQuery.isSuccess && servicosQuery.data.length === 0 && (
           <EmptyState
-            title="Nenhum serviço ativo"
-            description="A barbearia ainda está atualizando o catálogo."
+            title="Nenhum serviço disponível no momento"
+            description="Volte em breve para conferir as novidades."
           />
         )}
         {servicosQuery.isSuccess && servicosQuery.data.length > 0 && (
@@ -232,8 +232,8 @@ export default function HomeScreen() {
         )}
         {barbeirosQuery.isSuccess && barbeirosQuery.data.length === 0 && (
           <EmptyState
-            title="Nenhum barbeiro ativo"
-            description="Não há profissionais disponíveis no momento."
+            title="Nenhum profissional disponível no momento"
+            description="Volte em breve para conhecer nossa equipe."
           />
         )}
         {barbeirosQuery.isSuccess && barbeirosQuery.data.length > 0 && (

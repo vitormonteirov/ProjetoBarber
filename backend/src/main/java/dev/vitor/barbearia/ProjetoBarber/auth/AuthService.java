@@ -119,6 +119,8 @@ public class AuthService {
         } catch (AuthenticationException ex) {
             if (loginAttemptService != null) {
                 loginAttemptService.registrarFalhaReservada();
+                // Se esta falha iniciou uma espera, já informa o tempo (429) em vez de um 401 genérico
+                loginAttemptService.verificarNaoBloqueado(emailNormalizado);
             }
             throw ex;
         }

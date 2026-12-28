@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { Mail, MailCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -50,6 +51,15 @@ export default function EsqueciSenhaPage() {
         ) : (
           <>
             <div className="mb-6 text-center">
+              <div className="mx-auto mb-4 flex justify-center">
+                <Image
+                  src="/logo-tenorios.png"
+                  alt="Tenório's Barbearia"
+                  width={148}
+                  height={62}
+                  className="h-14 w-auto"
+                />
+              </div>
               <h1 className="text-2xl font-extrabold text-slate-50">Esqueci minha senha</h1>
               <p className="mt-1.5 text-sm text-slate-300">
                 Informe o e-mail da sua conta e enviaremos um link para criar uma nova senha.

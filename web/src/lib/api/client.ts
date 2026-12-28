@@ -119,7 +119,7 @@ export async function apiRequest<T>(
       );
     }
     throw new ApiError(
-      'Não foi possível conectar ao servidor da barbearia. Verifique se a API está ativa.',
+      'Não foi possível conectar. Verifique sua internet e tente novamente.',
       0,
     );
   } finally {

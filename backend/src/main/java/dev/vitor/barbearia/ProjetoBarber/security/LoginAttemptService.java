@@ -1,22 +1,26 @@
 package dev.vitor.barbearia.ProjetoBarber.security;
 
+import dev.vitor.barbearia.ProjetoBarber.exceptions.LoginEmEsperaException;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.authentication.LockedException;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Proteção contra força bruta distribuída (credential stuffing) por conta/e-mail.
- * Bloqueia temporariamente tentativas de login após N falhas consecutivas na mesma conta,
- * complementando o RateLimitingFilter por IP. Mapa limitado para prevenir OOM.
+ * Aplica espera progressiva a partir da N-ésima falha consecutiva (30s, 1min, 5min e depois o teto,
+ * 15min por padrão), complementando o RateLimitingFilter por IP. O contador sobrevive ao fim da
+ * espera — senão cada espera curta devolveria N tentativas livres a um atacante — e só zera com
+ * login bem-sucedido, redefinição de senha ou {@link #MEMORIA_FALHAS} sem novas tentativas.
+ * Mapa limitado para prevenir OOM.
  */
 @Service
 @Slf4j
@@ -24,9 +28,17 @@ public class LoginAttemptService {
 
     private static final int MAX_TRACKED_ACCOUNTS = 10_000;
 
+    /** Esperas antes de chegar ao teto (app.security.login.lock-minutes). */
+    private static final List<Duration> ESPERAS_INICIAIS =
+            List.of(Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(5));
+
+    /** Tempo sem novas tentativas até esquecer as falhas anteriores (nunca menor que a espera máxima). */
+    private static final Duration MEMORIA_FALHAS = Duration.ofHours(2);
+
     private final Clock clock;
     private final int maxFailedAttempts;
-    private final Duration lockDuration;
+    private final Duration esperaMaxima;
+    private final Duration memoriaFalhas;
     private final Map<String, AttemptState> attempts = new ConcurrentHashMap<>();
 
     @Autowired
@@ -36,27 +48,20 @@ public class LoginAttemptService {
             @Value("${app.security.login.lock-minutes:15}") long lockMinutes) {
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.maxFailedAttempts = Math.max(1, maxFailedAttempts);
-        this.lockDuration = Duration.ofMinutes(Math.max(1L, lockMinutes));
+        this.esperaMaxima = Duration.ofMinutes(Math.max(1L, lockMinutes));
+        this.memoriaFalhas = esperaMaxima.compareTo(MEMORIA_FALHAS) > 0 ? esperaMaxima : MEMORIA_FALHAS;
     }
 
+    /** Lança {@link LoginEmEsperaException} se a conta estiver em espera; não conta como tentativa. */
     public void verificarNaoBloqueado(String email) {
         String key = SecurityUtils.normalizeEmail(email);
         if (key == null) {
             return;
         }
-        AttemptState state = attempts.get(key);
-        if (state == null) {
-            return;
-        }
         Instant now = Instant.now(clock);
-        if (state.lockedUntil != null) {
-            if (now.isBefore(state.lockedUntil)) {
-                log.warn("[AUTH LOCKOUT] Tentativa bloqueada para conta temporariamente travada: {}",
-                        SecurityUtils.maskEmail(key));
-                throw new LockedException(
-                        "Conta temporariamente bloqueada devido a múltiplas tentativas inválidas. Tente novamente em alguns minutos.");
-            }
-            attempts.remove(key, state);
+        AttemptState state = attempts.get(key);
+        if (state != null && state.isLockedAt(now)) {
+            throw emEspera(state, now);
         }
     }
 
@@ -76,19 +81,17 @@ public class LoginAttemptService {
         if (!garantirEspaco(key, now)) {
             return;
         }
-        boolean[] bloqueado = {false};
+        AttemptState[] emEspera = {null};
         attempts.compute(key, (k, existing) -> {
             if (existing != null && existing.isLockedAt(now)) {
-                bloqueado[0] = true;
+                emEspera[0] = existing;
                 return existing;
             }
             return proximoEstado(k, existing, now);
         });
-        if (bloqueado[0]) {
-            log.warn("[AUTH LOCKOUT] Tentativa bloqueada para conta temporariamente travada: {}",
-                    SecurityUtils.maskEmail(key));
-            throw new LockedException(
-                    "Conta temporariamente bloqueada devido a múltiplas tentativas inválidas. Tente novamente em alguns minutos.");
+        if (emEspera[0] != null) {
+            log.warn("[AUTH LOCKOUT] Tentativa recusada para conta em espera: {}", SecurityUtils.maskEmail(key));
+            throw emEspera(emEspera[0], now);
         }
     }
 
@@ -111,18 +114,28 @@ public class LoginAttemptService {
     }
 
     private AttemptState proximoEstado(String k, AttemptState existing, Instant now) {
-        if (existing == null || existing.isExpired(now, lockDuration)) {
-            int failures = 1;
-            Instant lockedUntil = failures >= maxFailedAttempts ? now.plus(lockDuration) : null;
-            return new AttemptState(failures, now, lockedUntil);
+        int failures = existing == null || existing.isExpired(now, memoriaFalhas) ? 1 : existing.failures + 1;
+        if (failures < maxFailedAttempts) {
+            return new AttemptState(failures, now, null);
         }
-        int failures = existing.failures + 1;
-        Instant lockedUntil = failures >= maxFailedAttempts ? now.plus(lockDuration) : null;
-        if (lockedUntil != null && existing.lockedUntil == null) {
-            log.warn("[AUTH LOCKOUT] Conta bloqueada por {} min após {} falhas consecutivas: {}",
-                    lockDuration.toMinutes(), failures, SecurityUtils.maskEmail(k));
+        Duration espera = esperaPara(failures);
+        log.warn("[AUTH LOCKOUT] Login em espera de {}s após {} tentativas consecutivas: {}",
+                espera.toSeconds(), failures, SecurityUtils.maskEmail(k));
+        return new AttemptState(failures, now, now.plus(espera));
+    }
+
+    private Duration esperaPara(int failures) {
+        int nivel = failures - maxFailedAttempts;
+        if (nivel >= ESPERAS_INICIAIS.size()) {
+            return esperaMaxima;
         }
-        return new AttemptState(failures, now, lockedUntil);
+        Duration espera = ESPERAS_INICIAIS.get(nivel);
+        return espera.compareTo(esperaMaxima) > 0 ? esperaMaxima : espera;
+    }
+
+    private static LoginEmEsperaException emEspera(AttemptState state, Instant now) {
+        long millis = Duration.between(now, state.lockedUntil).toMillis();
+        return new LoginEmEsperaException(Math.max(1L, (millis + 999) / 1000));
     }
 
     /** @return {@code false} se o mapa está cheio só com bloqueios vigentes e a conta não pode ser rastreada. */
@@ -134,8 +147,12 @@ public class LoginAttemptService {
         if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
             // Nunca descarta bloqueios ativos (antes: attempts.clear(), que liberava de uma vez
             // todas as contas travadas — um atacante enchia o mapa com e-mails aleatórios para
-            // destravar a conta-alvo). Sacrifica só contadores de falha sem bloqueio vigente.
-            evictUnlocked(now);
+            // destravar a conta-alvo). Sacrifica só contadores de falha sem bloqueio vigente
+            // e, entre eles, primeiro os que nunca chegaram à espera, preservando a progressão.
+            evictUnlocked(now, true);
+        }
+        if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
+            evictUnlocked(now, false);
         }
         if (attempts.size() >= MAX_TRACKED_ACCOUNTS) {
             // Mapa ocupado só por bloqueios vigentes: não rastreia a nova conta (o rate limit por
@@ -148,6 +165,11 @@ public class LoginAttemptService {
     }
 
     public void registrarSucesso(String email) {
+        limparTentativas(email);
+    }
+
+    /** Libera a conta na hora: login bem-sucedido ou senha redefinida por link (posse comprovada). */
+    public void limparTentativas(String email) {
         String key = SecurityUtils.normalizeEmail(email);
         if (key != null) {
             attempts.remove(key);
@@ -159,19 +181,17 @@ public class LoginAttemptService {
     }
 
     private void evictExpired(Instant now) {
-        attempts.entrySet().removeIf(e -> e.getValue().isExpired(now, lockDuration));
+        attempts.entrySet().removeIf(e -> e.getValue().isExpired(now, memoriaFalhas));
     }
 
-    private void evictUnlocked(Instant now) {
-        attempts.entrySet().removeIf(e -> !e.getValue().isLockedAt(now));
+    private void evictUnlocked(Instant now, boolean somenteAbaixoDoLimite) {
+        attempts.entrySet().removeIf(e -> !e.getValue().isLockedAt(now)
+                && (!somenteAbaixoDoLimite || e.getValue().failures < maxFailedAttempts));
     }
 
     private record AttemptState(int failures, Instant lastFailureAt, Instant lockedUntil) {
-        boolean isExpired(Instant now, Duration lockDuration) {
-            if (lockedUntil != null) {
-                return !now.isBefore(lockedUntil);
-            }
-            return lastFailureAt.plus(lockDuration).isBefore(now);
+        boolean isExpired(Instant now, Duration memoria) {
+            return !isLockedAt(now) && lastFailureAt.plus(memoria).isBefore(now);
         }
 
         boolean isLockedAt(Instant now) {

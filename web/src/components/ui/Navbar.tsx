@@ -57,12 +57,12 @@ export function Navbar() {
           aria-label="Tenório's Barbearia — Página inicial"
         >
           <Image
-            src="/logo-tenorios.webp"
+            src="/logo-tenorios.png"
             alt="Logo Tenório's Barbearia"
-            width={44}
-            height={44}
+            width={120}
+            height={50}
             priority
-            className="h-10 w-auto object-contain"
+            className="h-10 w-auto"
           />
           <span className="hidden text-base font-extrabold tracking-tight text-slate-100 sm:inline">
             Tenório&apos;s <span className="text-sky-400">Barber</span>
@@ -95,7 +95,6 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           <div
             className="hidden items-center gap-2 rounded-full border border-slate-800 bg-[#080A0F] px-3 py-1.5 text-xs font-semibold text-slate-300 sm:flex"
-            title="Status da conexão com o servidor Spring Boot"
           >
             <span
               className={[
@@ -112,8 +111,8 @@ export function Navbar() {
               {apiOnline === undefined
                 ? 'Conectando...'
                 : apiOnline
-                  ? 'Sistema Online'
-                  : 'Servidor Offline'}
+                  ? 'Online'
+                  : 'Indisponível'}
             </span>
           </div>
 

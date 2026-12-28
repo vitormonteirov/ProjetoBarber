@@ -342,7 +342,7 @@ export function BookingWizard({
               {servicosQuery.isSuccess && servicosQuery.data.length === 0 && (
                 <EmptyState
                   title="Nenhum serviço disponível"
-                  description="Não há serviços ativos para agendamento no momento."
+                  description="Volte em breve para agendar seu horário."
                 />
               )}
               {servicosQuery.isSuccess && servicosQuery.data.length > 0 && (
@@ -432,7 +432,7 @@ export function BookingWizard({
               {barbeirosQuery.isSuccess && barbeirosQuery.data.length === 0 && (
                 <EmptyState
                   title="Nenhum profissional disponível"
-                  description="Não há barbeiros ativos no momento."
+                  description="Volte em breve para agendar seu horário."
                 />
               )}
               {barbeirosQuery.isSuccess && barbeirosQuery.data.length > 0 && (
@@ -820,6 +820,17 @@ export function BookingWizard({
                           className="min-h-[44px] w-full rounded-[10px] border border-slate-700 bg-[#141C2E] pl-9 pr-3 text-base text-slate-100 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                         />
                       </div>
+                      {authMode === 'login' && (
+                        <div className="mt-2 text-right">
+                          <Link
+                            href="/esqueci-senha"
+                            target="_blank"
+                            className="text-sm font-semibold text-sky-400 hover:underline"
+                          >
+                            Esqueci minha senha
+                          </Link>
+                        </div>
+                      )}
                     </div>
                   </div>
                   <p className="mt-3 text-xs leading-relaxed text-slate-400">

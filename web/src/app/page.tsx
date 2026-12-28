@@ -32,16 +32,17 @@ export default function HomePage() {
   return (
     <div>
       {/* HERO MOBILE-FIRST */}
-      <section className="border-b border-slate-800 bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.18),transparent_65%)] px-4 py-12 text-center sm:py-16">
-        <div className="mx-auto max-w-3xl">
-          <div className="mx-auto mb-5 flex justify-center">
+      <section className="border-b border-slate-800 bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.18),transparent_65%)] px-4 py-10 text-center sm:py-14">
+        <div className="mx-auto max-w-4xl">
+          <div className="mx-auto mb-8 max-w-md">
             <Image
-              src="/logo-tenorios.webp"
+              src="/logo-tenorios.png"
               alt="Tenório's Barbearia"
-              width={180}
-              height={180}
+              width={1157}
+              height={485}
               priority
-              className="h-28 w-auto object-contain sm:h-36"
+              sizes="(max-width: 480px) 100vw, 448px"
+              className="h-auto w-full"
             />
           </div>
 
@@ -62,14 +63,14 @@ export default function HomePage() {
           <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               href="/agendar"
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-blue-600 px-6 text-base font-bold text-white hover:bg-blue-700 sm:w-auto"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-blue-600 px-7 text-base font-bold text-white shadow-lg shadow-blue-600/25 transition-colors hover:bg-blue-700 sm:w-auto"
             >
-              <span>Agendar Horário</span>
+              <span>Agende seu horário</span>
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </Link>
             <a
               href="#servicos"
-              className="inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] border border-slate-700 bg-[#141C2E] px-6 text-base font-semibold text-slate-100 hover:border-sky-400 sm:w-auto"
+              className="inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] border border-slate-700 bg-[#141C2E] px-6 text-base font-semibold text-slate-100 transition-colors hover:border-sky-400 sm:w-auto"
             >
               Ver Serviços e Preços
             </a>
@@ -103,8 +104,8 @@ export default function HomePage() {
 
         {servicosQuery.isSuccess && servicosQuery.data.length === 0 && (
           <EmptyState
-            title="Nenhum serviço ativo no momento"
-            description="A barbearia ainda está atualizando o catálogo de serviços."
+            title="Nenhum serviço disponível no momento"
+            description="Volte em breve para conferir as novidades."
           />
         )}
 
@@ -173,8 +174,8 @@ export default function HomePage() {
 
           {barbeirosQuery.isSuccess && barbeirosQuery.data.length === 0 && (
             <EmptyState
-              title="Nenhum barbeiro ativo encontrado"
-              description="Cadastre ou ative profissionais no Painel do Gestor."
+              title="Nenhum profissional disponível no momento"
+              description="Volte em breve para conhecer nossa equipe."
             />
           )}
 

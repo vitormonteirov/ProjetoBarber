@@ -24,6 +24,7 @@ import dev.vitor.barbearia.ProjetoBarber.cliente.ClienteService;
 import dev.vitor.barbearia.ProjetoBarber.config.CorrelationIdFilter;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ConflictException;
+import dev.vitor.barbearia.ProjetoBarber.exceptions.LoginEmEsperaException;
 import dev.vitor.barbearia.ProjetoBarber.expediente.ExpedienteService;
 import dev.vitor.barbearia.ProjetoBarber.fidelidade.FidelidadePolicy;
 import dev.vitor.barbearia.ProjetoBarber.gestor.GestorDashboardService;
@@ -101,8 +102,8 @@ class MediumHardeningUnitTest {
     }
 
     @Test
-    @DisplayName("LoginAttemptService deve bloquear conta após 5 falhas, desbloquear após janela e resetar no sucesso")
-    void loginAttemptServiceDeveBloquearEDesbloquearPorClock() {
+    @DisplayName("LoginAttemptService aplica espera progressiva (30s, 1min, 5min, 15min) e zera no sucesso ou após 2h")
+    void loginAttemptServiceDeveAplicarEsperaProgressiva() {
         AtomicReference<Instant> nowRef = new AtomicReference<>(FIXED_INSTANT);
         Clock mutableClock = new Clock() {
             @Override
@@ -129,25 +130,33 @@ class MediumHardeningUnitTest {
             assertDoesNotThrow(() -> service.verificarNaoBloqueado(email));
         }
 
-        // 5ª falha dispara bloqueio
-        service.registrarFalha("  cliente@teste.com  ");
-        assertThrows(LockedException.class, () -> service.verificarNaoBloqueado(email));
+        // A partir da 5ª falha a espera cresce, e o contador não zera quando ela termina
+        long[] esperas = {30, 60, 300, 900, 900};
+        for (long espera : esperas) {
+            service.reservarTentativa("  cliente@teste.com  ");
+            Instant inicio = nowRef.get();
+            LoginEmEsperaException ex = assertThrows(LoginEmEsperaException.class,
+                    () -> service.verificarNaoBloqueado(email));
+            assertEquals(espera, ex.getRetryAfterSeconds());
 
-        // 14 min depois ainda bloqueado
-        nowRef.set(FIXED_INSTANT.plusSeconds(14 * 60));
-        assertThrows(LockedException.class, () -> service.verificarNaoBloqueado(email));
+            nowRef.set(inicio.plusSeconds(espera - 1));
+            assertEquals(1, assertThrows(LoginEmEsperaException.class,
+                    () -> service.reservarTentativa(email)).getRetryAfterSeconds());
 
-        // 15 min depois desbloqueia automaticamente
-        nowRef.set(FIXED_INSTANT.plusSeconds(15 * 60));
-        assertDoesNotThrow(() -> service.verificarNaoBloqueado(email));
+            nowRef.set(inicio.plusSeconds(espera));
+            assertDoesNotThrow(() -> service.verificarNaoBloqueado(email));
+        }
 
-        // Sucesso limpa falhas acumuladas
-        service.registrarFalha(email);
-        service.registrarFalha(email);
+        // Sucesso (ou senha redefinida) limpa falhas acumuladas
         service.registrarSucesso(email);
         for (int i = 0; i < 4; i++) {
             service.registrarFalha(email);
         }
+        assertDoesNotThrow(() -> service.verificarNaoBloqueado(email));
+
+        // Após 2h sem tentativas, as falhas antigas são esquecidas
+        nowRef.set(nowRef.get().plusSeconds(2 * 3600 + 1));
+        service.registrarFalha(email);
         assertDoesNotThrow(() -> service.verificarNaoBloqueado(email));
     }
 

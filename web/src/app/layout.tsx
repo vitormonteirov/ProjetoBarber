@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
+import Image from 'next/image';
 import { Providers } from './providers';
 import Link from 'next/link';
 import { Navbar } from '@/components/ui/Navbar';
@@ -45,7 +46,16 @@ export default function RootLayout({
             {children}
           </main>
           <footer className="border-t border-slate-800 bg-[#080A0F] py-6 text-center text-xs text-slate-400">
-            <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-2 px-4">
+            <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-2.5 px-4">
+              <Link href="/" aria-label="Tenório's Barbearia — Página inicial">
+                <Image
+                  src="/logo-tenorios.png"
+                  alt="Tenório's Barbearia"
+                  width={120}
+                  height={50}
+                  className="h-10 w-auto"
+                />
+              </Link>
               <span className="text-slate-300">
                 {enderecoCompleto()}
                 {' · '}

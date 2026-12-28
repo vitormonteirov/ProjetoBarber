@@ -196,7 +196,7 @@ function sanitizeErrorText(value: unknown): string | null {
  */
 export function extractApiErrorMessage(payload: unknown, fallbackStatus?: number): string {
   if (fallbackStatus && fallbackStatus >= 500) {
-    return 'Servidor instável no momento. Tente novamente em instantes.';
+    return 'Algo não funcionou como esperado. Tente novamente em instantes.';
   }
   if (payload && typeof payload === 'object') {
     const err = payload as ApiProblemDetail;

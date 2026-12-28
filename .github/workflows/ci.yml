@@ -106,6 +106,10 @@ jobs:
         working-directory: mobile
         run: npx tsc --noEmit
 
+      - name: ESLint
+        working-directory: mobile
+        run: npm run lint
+
   secret-scan:
     name: Security - Secret Scan (Gitleaks)
     runs-on: ubuntu-latest

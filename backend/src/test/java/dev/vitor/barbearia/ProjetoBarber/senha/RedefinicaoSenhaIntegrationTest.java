@@ -1,6 +1,7 @@
 package dev.vitor.barbearia.ProjetoBarber.senha;
 
 import com.jayway.jsonpath.JsonPath;
+import dev.vitor.barbearia.ProjetoBarber.security.LoginAttemptService;
 import dev.vitor.barbearia.ProjetoBarber.security.RateLimitingFilter;
 import dev.vitor.barbearia.ProjetoBarber.security.TokenService;
 import dev.vitor.barbearia.ProjetoBarber.usuario.Role;
@@ -14,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -24,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -36,6 +39,7 @@ class RedefinicaoSenhaIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private TokenService tokenService;
     @Autowired private RateLimitingFilter rateLimitingFilter;
+    @Autowired private LoginAttemptService loginAttemptService;
 
     private MockMvc mockMvc;
     private UsuarioModel cliente;
@@ -45,6 +49,7 @@ class RedefinicaoSenhaIntegrationTest {
     void setUp() {
         mockMvc = MockMvcBuilders.webAppContextSetup(wac).apply(springSecurity()).build();
         rateLimitingFilter.resetBuckets();
+        loginAttemptService.resetAll();
         tokenRepository.deleteAll();
         usuarioRepository.findByEmailIgnoreCase("cliente.senha@barber.com").ifPresent(usuarioRepository::delete);
         usuarioRepository.findByEmailIgnoreCase("gestor.senha@barber.com").ifPresent(usuarioRepository::delete);
@@ -100,6 +105,41 @@ class RedefinicaoSenhaIntegrationTest {
 
         // Link não pode ser reutilizado
         redefinir(token, "OutraSenha12345", 400);
+    }
+
+    private ResultActions login(String email, String senha) throws Exception {
+        return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\": \"%s\", \"senha\": \"%s\"}".formatted(email, senha)));
+    }
+
+    @Test
+    @DisplayName("5ª senha errada inicia espera (429 + Retry-After) e redefinir a senha libera o login na hora")
+    void redefinirSenhaEncerraEsperaDeLogin() throws Exception {
+        String email = "cliente.senha@barber.com";
+        for (int i = 0; i < 4; i++) {
+            login(email, "SenhaErrada123").andExpect(status().isUnauthorized());
+        }
+        login(email, "SenhaErrada123")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.type").value("https://barber.dev/errors/login-throttled"))
+                .andExpect(jsonPath("$.retryAfterSeconds").isNumber());
+        login(email, "SenhaAntiga123").andExpect(status().isTooManyRequests());
+
+        redefinir(gerarLinkComoGestor(email), "SenhaNova12345", 204);
+
+        login(email, "SenhaNova12345").andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Espera de login é idêntica para e-mail sem cadastro (não revela quem tem conta)")
+    void esperaDeLoginNaoRevelaConta() throws Exception {
+        for (int i = 0; i < 4; i++) {
+            login("ninguem@barber.com", "SenhaErrada123").andExpect(status().isUnauthorized());
+        }
+        login("ninguem@barber.com", "SenhaErrada123")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.type").value("https://barber.dev/errors/login-throttled"));
     }
 
     @Test

@@ -2,6 +2,7 @@ package dev.vitor.barbearia.ProjetoBarber.senha;
 
 import dev.vitor.barbearia.ProjetoBarber.exceptions.BusinessRuleException;
 import dev.vitor.barbearia.ProjetoBarber.exceptions.ResourceNotFoundException;
+import dev.vitor.barbearia.ProjetoBarber.security.LoginAttemptService;
 import dev.vitor.barbearia.ProjetoBarber.security.SenhaPolicyValidator;
 import dev.vitor.barbearia.ProjetoBarber.usuario.Role;
 import dev.vitor.barbearia.ProjetoBarber.usuario.SecurityUtils;
@@ -25,6 +26,7 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Recuperação de senha por link de uso único.
@@ -51,6 +53,7 @@ public class RedefinicaoSenhaService {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    private final LoginAttemptService loginAttemptService;
     private final String frontendBaseUrl;
     private final long validadeAutoatendimentoMinutos;
     private final long validadeGestorHoras;
@@ -64,6 +67,7 @@ public class RedefinicaoSenhaService {
             ApplicationEventPublisher eventPublisher,
             Clock clock,
             TransactionTemplate transactionTemplate,
+            LoginAttemptService loginAttemptService,
             @Value("${app.frontend.base-url:http://localhost:3000}") String frontendBaseUrl,
             @Value("${app.senha.redefinicao.validade-minutos:30}") long validadeAutoatendimentoMinutos,
             @Value("${app.senha.redefinicao.validade-gestor-horas:24}") long validadeGestorHoras,
@@ -74,6 +78,7 @@ public class RedefinicaoSenhaService {
         this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.transactionTemplate = transactionTemplate;
+        this.loginAttemptService = loginAttemptService;
         this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
         this.validadeAutoatendimentoMinutos = validadeAutoatendimentoMinutos;
         this.validadeGestorHoras = validadeGestorHoras;
@@ -90,7 +95,7 @@ public class RedefinicaoSenhaService {
             long validadeAutoatendimentoMinutos,
             long validadeGestorHoras,
             int maxSolicitacoesPorHora) {
-        this(usuarioRepository, tokenRepository, passwordEncoder, eventPublisher, clock, null,
+        this(usuarioRepository, tokenRepository, passwordEncoder, eventPublisher, clock, null, null,
                 frontendBaseUrl, validadeAutoatendimentoMinutos, validadeGestorHoras, maxSolicitacoesPorHora);
     }
 
@@ -153,7 +158,7 @@ public class RedefinicaoSenhaService {
         return new LinkRedefinicaoResponseDTO(montarLink(token), usuario.getNome(), expiraEm);
     }
 
-    /** Valida o link e troca a senha. Revoga todas as sessões abertas do usuário. */
+    /** Valida o link e troca a senha. Revoga as sessões abertas e encerra a espera de login da conta. */
     public void redefinir(String token, String novaSenha) {
         if (token == null || token.isBlank()) {
             throw new BusinessRuleException(MENSAGEM_LINK_INVALIDO);
@@ -176,7 +181,7 @@ public class RedefinicaoSenhaService {
         // BCrypt fora da transação para não segurar lock pessimista/conexão JDBC durante o hashing
         String novaSenhaHash = passwordEncoder.encode(novaSenha);
 
-        Runnable acao = () -> {
+        Supplier<String> acao = () -> {
             LocalDateTime agora = LocalDateTime.now(clock);
             TokenRedefinicaoSenhaModel registro = tokenRepository.findByTokenHashComLock(tokenHash)
                     .filter(t -> t.isUtilizavel(agora))
@@ -195,12 +200,16 @@ public class RedefinicaoSenhaService {
             tokenRepository.invalidarAbertosDoUsuario(usuario.getId(), agora);
             log.info("[SENHA] Senha redefinida via link ({}) para {}",
                     registro.getOrigem(), SecurityUtils.maskEmail(usuario.getEmail()));
+            return usuario.getEmail();
         };
 
-        if (transactionTemplate == null) {
-            acao.run();
-        } else {
-            transactionTemplate.executeWithoutResult(status -> acao.run());
+        String email = transactionTemplate == null
+                ? acao.get()
+                : transactionTemplate.execute(status -> acao.get());
+
+        // Só após o commit: se a troca de senha falhar, a espera continua valendo
+        if (loginAttemptService != null) {
+            loginAttemptService.limparTentativas(email);
         }
     }
 
