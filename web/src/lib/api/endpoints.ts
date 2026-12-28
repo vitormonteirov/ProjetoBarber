@@ -96,19 +96,18 @@ export const catalogoApi = {
   },
 
   /**
-   * Indicador de conectividade da Navbar. Usa o healthcheck leve do próprio Next.js (/api/health,
-   * e não o /api/health/ready do monitoramento externo),
-   * que não toca o backend nem o PostgreSQL: o polling periódico em todas as abas abertas não
-   * deve gerar consultas ao banco.
+   * Status exibido na Navbar. Usa o readiness (backend + PostgreSQL), senão o site mostraria "Online"
+   * sem conseguir agendar. O polling não pesa no banco: a rota guarda o resultado por 10s e junta
+   * chamadas simultâneas, então a carga não cresce com o número de abas abertas.
    */
   verificarConexao: async (): Promise<boolean> => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return false;
     }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
-      const response = await fetch('/api/health', { cache: 'no-store', signal: controller.signal });
+      const response = await fetch('/api/health/ready', { cache: 'no-store', signal: controller.signal });
       return response.ok;
     } catch {
       return false;

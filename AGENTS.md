@@ -100,7 +100,7 @@ ProjetoBarber/
 │       ├── error.tsx / not-found.tsx  # Error Boundary global e página 404 estilizada
 │       └── api/
 │           ├── [...path]/route.ts     # Proxy interno endurecido (anti path-traversal, timeout, body limit, no-store)
-│           └── health/route.ts        # Liveness leve (/api/health: Docker + Navbar); health/ready/route.ts = readiness profundo (backend + PostgreSQL, cache 10s) p/ UptimeRobot
+│           └── health/route.ts        # Liveness leve (/api/health: Docker); health/ready/route.ts = readiness profundo (backend + PostgreSQL, cache 10s) p/ UptimeRobot e Navbar
 ├── mobile/                   # Expo Router + React Native (rotas em mobile/app/)
 ├── deploy/caddy/Caddyfile    # Reverse proxy TLS automático (Let's Encrypt), HSTS, access log JSON sem credenciais e IP real via trusted_proxies (CADDY_TRUSTED_PROXIES p/ Cloudflare)
 ├── scripts/

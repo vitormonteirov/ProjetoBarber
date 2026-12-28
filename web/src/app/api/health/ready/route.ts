@@ -3,17 +3,17 @@ import { NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 
 /**
- * Healthcheck profundo (readiness) para monitoramento externo (UptimeRobot/BetterStack/Uptime Kuma).
+ * Healthcheck profundo (readiness) para monitoramento externo (UptimeRobot/BetterStack/Uptime Kuma)
+ * e para o indicador de status da Navbar.
  *
  * Consulta o /actuator/health do backend pela rede interna: o Spring agrega o indicador do
  * DataSource, então a resposta fica DOWN/503 se o backend OU o PostgreSQL caírem.
  *
- * O /api/health continua leve (liveness) para o HEALTHCHECK do Docker e o indicador de conexão
- * da Navbar: usá-lo aqui faria uma queda do banco marcar o container web como unhealthy e
- * o polling de todas as abas abertas geraria consultas ao PostgreSQL.
+ * O /api/health continua leve (liveness) para o HEALTHCHECK do Docker: usar este aqui faria uma
+ * queda do banco marcar o container web como unhealthy.
  *
- * O resultado fica em cache por alguns segundos para que chamadas repetidas (ou abusivas) a
- * este endpoint público não se convertam em carga no banco.
+ * O resultado fica em cache por alguns segundos para que o polling das abas abertas e
+ * chamadas abusivas a este endpoint público não se convertam em carga no banco.
  */
 
 const UPSTREAM_TIMEOUT_MS = 3_000;
