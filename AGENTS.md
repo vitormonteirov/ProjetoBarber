@@ -43,6 +43,7 @@
 | **Tailwind CSS** | `^4.0.0` | Com `@tailwindcss/postcss` `^4.0.0` |
 | **TanStack React Query** | `^5.62.0` | Cache assíncrono (sem retry em 4xx; limpo em logout/401/troca de conta) |
 | **Lucide React** | `^0.468.0` | Ícones |
+| **Plus Jakarta Sans** | arquivo local (`web/src/app/fonts/`, licença OFL) | Via `next/font/local`; não voltar para `next/font/google` (o build dependeria do Google) |
 | **ESLint** | `^9.16.0` | `eslint-config-next` `^15.1.0` |
 | **Vitest** | `^5` (+ `jsdom` `^27`, `@testing-library/react` `^16`; config em `vitest.config.mts` com JSX via Oxc) | `npm test` — testes unitários e de componentes (rodam no CI) |
 

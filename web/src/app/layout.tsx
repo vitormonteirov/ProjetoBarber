@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 import Image from 'next/image';
 import { Providers } from './providers';
 import Link from 'next/link';
@@ -8,9 +8,11 @@ import { LEGAL } from '@/lib/legal';
 import { enderecoCompleto, telefoneFormatado, whatsappUrl } from '@shared/config/barbearia';
 import './globals.css';
 
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+// Fonte versionada no projeto (subconjunto latin, variável): com next/font/google o build baixava o
+// arquivo do Google e falhava quando a resposta vinha inválida.
+const jakarta = localFont({
+  src: './fonts/PlusJakartaSans-latin.woff2',
+  weight: '200 800',
   variable: '--font-jakarta',
   display: 'swap',
 });
