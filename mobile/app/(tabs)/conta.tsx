@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Alert,
   Linking,
@@ -55,10 +55,6 @@ export default function ContaScreen() {
 
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [apiUrlInput, setApiUrlInput] = useState(() => getApiBaseUrl());
-
-  useEffect(() => {
-    setApiUrlInput(getApiBaseUrl());
-  }, [showServerConfig]);
 
   async function handleEsqueciSenha() {
     const trimmedEmail = email.trim();
@@ -372,7 +368,10 @@ export default function ContaScreen() {
         {__DEV__ && (
           <View style={[styles.card, { marginTop: spacing.lg }]}>
             <Pressable
-              onPress={() => setShowServerConfig((prev) => !prev)}
+              onPress={() => {
+                setApiUrlInput(getApiBaseUrl());
+                setShowServerConfig((prev) => !prev);
+              }}
               style={styles.serverToggle}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

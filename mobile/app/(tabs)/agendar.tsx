@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Modal,
@@ -94,41 +94,34 @@ export default function AgendarScreen() {
     queryFn: () => catalogoApi.listarBarbeiros(true, 50),
   });
 
-  // Aplica parâmetros vindos da vitrine quando mudam
-  useEffect(() => {
-    const key = `${params.servicoId ?? ''}-${params.barbeiroId ?? ''}`;
-    if (!key || key === '-' || key === appliedParamKey) return;
-    if (!servicosQuery.isSuccess || !barbeirosQuery.isSuccess) return;
-
-    let hasSrv = false;
-    if (params.servicoId) {
-      const s = servicosQuery.data.find((item) => item.id === Number(params.servicoId));
-      if (s) {
-        setSelectedServicos([s]);
-        setSelectedTime('');
-        hasSrv = true;
-      }
+  // Aplica parâmetros vindos da vitrine quando mudam. Ajusta o estado durante a renderização (e não
+  // em efeito) para evitar um render extra com a seleção antiga; appliedParamKey impede repetição.
+  const paramKey = `${params.servicoId ?? ''}-${params.barbeiroId ?? ''}`;
+  if (
+    paramKey !== '-' &&
+    paramKey !== appliedParamKey &&
+    servicosQuery.isSuccess &&
+    barbeirosQuery.isSuccess
+  ) {
+    setAppliedParamKey(paramKey);
+    const servico = params.servicoId
+      ? servicosQuery.data.find((item) => item.id === Number(params.servicoId))
+      : undefined;
+    const barbeiro = params.barbeiroId
+      ? barbeirosQuery.data.find((item) => item.id === Number(params.barbeiroId))
+      : undefined;
+    if (servico) {
+      setSelectedServicos([servico]);
+      setSelectedTime('');
     }
-    if (params.barbeiroId) {
-      const b = barbeirosQuery.data.find((item) => item.id === Number(params.barbeiroId));
-      if (b) {
-        setSelectedBarbeiro(b);
-        setSelectedTime('');
-        setStep(hasSrv ? 3 : 1);
-      }
-    } else if (hasSrv) {
+    if (barbeiro) {
+      setSelectedBarbeiro(barbeiro);
+      setSelectedTime('');
+      setStep(servico ? 3 : 1);
+    } else if (servico && !params.barbeiroId) {
       setStep(2);
     }
-    setAppliedParamKey(key);
-  }, [
-    params.servicoId,
-    params.barbeiroId,
-    appliedParamKey,
-    servicosQuery.isSuccess,
-    servicosQuery.data,
-    barbeirosQuery.isSuccess,
-    barbeirosQuery.data,
-  ]);
+  }
 
   const servicoIds = useMemo(() => selectedServicos.map((s) => s.id), [selectedServicos]);
   const totalDuracao = useMemo(

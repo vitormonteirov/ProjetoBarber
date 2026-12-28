@@ -89,7 +89,7 @@ chmod +x scripts/backup-postgres.sh scripts/restore-postgres.sh
 Para restauração controlada, utilize [`scripts/restore-postgres.sh`](scripts/restore-postgres.sh).
 
 ### 6. Segurança, Operação e Integração Contínua (CI/CD)
-- **CI (`.github/workflows/ci.yml`):** Executa testes Java 21 (unitários + Testcontainers PostgreSQL 16), validação/build/audit do Web, typecheck do Mobile, varredura de segredos (**Gitleaks**), lint de scripts (**ShellCheck**) e Dockerfiles (**Hadolint**), além de análise SCA/IaC e de imagens (**Trivy**), com varredura semanal agendada.
+- **CI (`.github/workflows/ci.yml`):** Executa testes Java 21 (unitários + Testcontainers PostgreSQL 16), validação/build/audit do Web, typecheck e lint do Mobile, varredura de segredos (**Gitleaks**), lint de scripts (**ShellCheck**) e Dockerfiles (**Hadolint**), além de análise SCA/IaC e de imagens (**Trivy**), com varredura semanal agendada.
 - **SAST (`.github/workflows/codeql.yml`):** Análise estática CodeQL para Java e TypeScript/JavaScript.
 - **Diretrizes, Release e Operação:** Consulte [`SECURITY.md`](SECURITY.md), [`docs/RELEASE-CHECKLIST.md`](docs/RELEASE-CHECKLIST.md) e [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 

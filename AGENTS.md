@@ -53,6 +53,7 @@
 | **Expo Router** | `~58.0.32` | Rotas tipadas em `mobile/app/` |
 | **React Native** | `0.88.1` | `react` `19.3.0`; `android.allowBackup: false`; HTTPS obrigatório em `!__DEV__` |
 | **TypeScript** | `~6.0.3` | Path alias `@/*` e `@shared/*` (`../shared/*`) |
+| **ESLint** | `^9.0.0` | `eslint-config-expo` `~58.0.4` (`mobile/eslint.config.js`); `npm run lint` roda no CI |
 | **TanStack React Query** | `^5.108.0` | Estado assíncrono |
 | **Lucide React Native** | `^1.74.0` | Com `react-native-svg` `15.16.0` |
 
