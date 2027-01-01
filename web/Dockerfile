@@ -2,7 +2,7 @@
 # ESTÁGIO 1: Dependências e Build do Next.js (com acesso a ../shared)
 # Contexto esperado: raiz do repositório (.)
 # ==============================================================================
-FROM node:22.23.5-alpine AS builder
+FROM node:22.24.0-alpine AS builder
 WORKDIR /app
 
 # Manifesto e lockfile do web primeiro para preservar o cache de `npm ci`
@@ -23,7 +23,7 @@ RUN npm run build
 # ==============================================================================
 # ESTÁGIO 2: Runtime Standalone Enxuto com Usuário Não-Root e Diretório Imutável
 # ==============================================================================
-FROM node:22.23.5-alpine AS runner
+FROM node:22.24.0-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \
